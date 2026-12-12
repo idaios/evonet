@@ -1,0 +1,6 @@
+evonet
+tests/test_evonet
+*.o
+*.stats.tsv
+*.pop.tsv
+*.info.txt

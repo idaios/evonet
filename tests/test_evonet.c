@@ -1,0 +1,401 @@
+/* Unit tests for the evonet core. Build and run with `make test`. */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <gsl/gsl_rng.h>
+#include "evonet.h"
+
+static int failures = 0, checks = 0;
+
+#define CHECK(cond, ...) do { ++checks; if (!(cond)) { ++failures; \
+    fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); fprintf(stderr, __VA_ARGS__); \
+    fprintf(stderr, "\n"); } } while (0)
+
+static params base_params(int n)
+{
+    params P;
+    char err[256];
+    params_default(&P);
+    P.n = n;
+    P.seed = 12345;
+    if (params_validate(&P, err, sizeof err)) { fprintf(stderr, "validate: %s\n", err); exit(1); }
+    return P;
+}
+
+static gsl_rng *rng(unsigned long seed)
+{
+    gsl_rng *r = gsl_rng_alloc(gsl_rng_mt19937);
+    gsl_rng_set(r, seed);
+    return r;
+}
+
+/* ---------------------------------------------------------------- */
+static void test_interaction(void)
+{
+    /* control bit of R1 off: no regulation at all */
+    CHECK(interaction(0x6u, 0x7u) == 0, "R1 control bit 0 must give 0");
+    /* R1 = 0b1011 (binding bits {1,3}... after >>1: 0b101), R2 = 0b0111 (>>1: 0b011) */
+    CHECK(interaction(0xBu, 0x7u) == 1, "overlap 1, activator -> +1, got %d", interaction(0xBu, 0x7u));
+    CHECK(interaction(0xBu, 0x6u) == -1, "overlap 1, repressor -> -1, got %d", interaction(0xBu, 0x6u));
+    /* full overlap over 29 binding bits */
+    uint32_t full = region_mask(30);
+    CHECK(interaction(full, full) == 29, "max strength 29 for 30 bits");
+    CHECK(interaction(full, full & ~1u) == -29, "min strength -29");
+    /* legacy example: R1 = 11, R2 = 10 -> repression of strength 2 */
+    CHECK(interaction(11u, 10u) == -2, "legacy 11/10 -> -2");
+}
+
+/* builds an n-gene individual from explicit R1/R2 values */
+static indiv make(int n, const uint32_t *r1, const uint32_t *r2)
+{
+    indiv x;
+    memset(&x, 0, sizeof x);
+    for (int i = 0; i < n; ++i) { x.r1[i] = r1[i]; x.r2[i] = r2[i]; }
+    return x;
+}
+
+static void test_development(void)
+{
+    int W[MAX_GENES][MAX_GENES];
+    uint32_t s;
+
+    /* empty network: everything switches off and stays off */
+    {
+        uint32_t r1[3] = {0, 0, 0}, r2[3] = {0, 0, 0};
+        indiv x = make(3, r1, r2);
+        interaction_matrix(&x, 3, W);
+        int per = find_attractor(W, 3, 0x7u, &s);
+        CHECK(per == 1 && s == 0, "empty network -> fixed point 000 (period %d, state %u)", per, s);
+    }
+    /* self-activating gene 0, others empty -> 100 */
+    {
+        uint32_t r1[3] = {3, 0, 0}, r2[3] = {3, 0, 0};
+        indiv x = make(3, r1, r2);
+        interaction_matrix(&x, 3, W);
+        int per = find_attractor(W, 3, 0x7u, &s);
+        CHECK(per == 1 && s == 0x1u, "self-activation keeps gene 0 on (period %d, state %u)", per, s);
+    }
+    /* 2-cycle: gene 0 self-activates; gene 1 activated by gene 0 (+1) and
+     * repressed by itself (-2). (1,1) -> (1,0) -> (1,1) ... */
+    {
+        uint32_t r1[2] = {3, 15}, r2[2] = {3, 12};
+        indiv x = make(2, r1, r2);
+        interaction_matrix(&x, 2, W);
+        CHECK(W[0][0] == 1 && W[0][1] == 0 && W[1][0] == 1 && W[1][1] == -2, "oscillator matrix");
+        int per = find_attractor(W, 2, 0x3u, &s);
+        CHECK(per == 2, "oscillator period 2, got %d", per);
+        CHECK(s == 0x3u || s == 0x1u, "oscillator state in cycle, got %u", s);
+    }
+    /* transient before a cycle: start from 00 in the oscillator -> fixed 00 */
+    {
+        uint32_t r1[2] = {3, 15}, r2[2] = {3, 12};
+        indiv x = make(2, r1, r2);
+        interaction_matrix(&x, 2, W);
+        int per = find_attractor(W, 2, 0x0u, &s);
+        CHECK(per == 1 && s == 0, "from 00 the oscillator is silent");
+    }
+    /* Brent result agrees with brute-force trajectory search on random networks */
+    {
+        gsl_rng *r = rng(7);
+        params P = base_params(8);
+        for (int t = 0; t < 2000; ++t) {
+            indiv x;
+            memset(&x, 0, sizeof x);
+            for (int i = 0; i < P.n; ++i) {
+                x.r1[i] = (uint32_t)gsl_rng_uniform_int(r, 1u << 6);
+                x.r2[i] = (uint32_t)gsl_rng_uniform_int(r, 1u << 6);
+            }
+            interaction_matrix(&x, P.n, W);
+            uint32_t traj[300];
+            int len = 0, brute_period = -1;
+            uint32_t st = P.init_state;
+            while (brute_period < 0) {
+                for (int k = 0; k < len; ++k)
+                    if (traj[k] == st) { brute_period = len - k; break; }
+                traj[len++] = st;
+                st = develop_step(W, P.n, st);
+            }
+            int per = find_attractor(W, P.n, P.init_state, &s);
+            CHECK(per == brute_period, "Brent period %d vs brute force %d", per, brute_period);
+        }
+        gsl_rng_free(r);
+    }
+}
+
+static void test_fitness(void)
+{
+    params P = base_params(10);
+    double lut[MAX_GENES + 1];
+    fitness_table(&P, lut);
+    CHECK(fabs(lut[0] - 1.0) < 1e-12, "lut[0] = 1");
+    CHECK(fabs(lut[2] - exp(-4.0 / 5.0)) < 1e-12, "gaussian lut[2]");
+    for (int d = 1; d <= 10; ++d) CHECK(lut[d] < lut[d - 1], "lut decreasing at %d", d);
+
+    P.p = 0.5;
+    fitness_table(&P, lut);
+    CHECK(fabs(lut[2] - exp(-sqrt(2.0) / 5.0)) < 1e-12, "legacy sqrt landscape lut[2]");
+
+    /* target and key genes */
+    char err[256];
+    params Q;
+    params_default(&Q);
+    Q.n = 6;
+    strcpy(Q.target_str, "110000");
+    Q.key_genes = 3;
+    CHECK(params_validate(&Q, err, sizeof err) == 0, "validate: %s", err);
+    CHECK(Q.target == 0x3u, "target bitstring is read gene 0 first");
+    CHECK(phenotype_distance(0x3u, &Q) == 0, "optimum");
+    CHECK(phenotype_distance(0x3u | 0x8u | 0x20u, &Q) == 0, "non-key genes ignored");
+    CHECK(phenotype_distance(0x4u, &Q) == 3, "three key mismatches");
+
+    /* cyclic attractor: min vs mean */
+    {
+        params C = base_params(2);
+        C.target = 0x3u;       /* both genes on */
+        double l[MAX_GENES + 1];
+        fitness_table(&C, l);
+        uint32_t r1[2] = {3, 15}, r2[2] = {3, 12};
+        indiv x = make(2, r1, r2);
+        evaluate(&x, &C, l);
+        CHECK(x.period == 2, "cycle detected in evaluate");
+        CHECK(x.dist == 1 && x.pheno == 0x1u, "worst state of the cycle is 10 (dist 1)");
+        CHECK(fabs(x.fitness - l[1]) < 1e-12, "CYCLE_MIN fitness = worst state");
+        C.cycle_fit = CYCLE_MEAN;
+        evaluate(&x, &C, l);
+        CHECK(fabs(x.fitness - 0.5 * (l[0] + l[1])) < 1e-12, "CYCLE_MEAN fitness = mean over cycle");
+    }
+}
+
+static void test_mutation(void)
+{
+    params P = base_params(10);
+    P.bits = 12;
+    P.p_ctrl = 0.1;
+    gsl_rng *r = rng(3);
+    long ctrl = 0, total = 0, on = 0, off = 0;
+    uint32_t mask = region_mask(P.bits);
+    for (int t = 0; t < 200000; ++t) {
+        indiv x;
+        memset(&x, 0, sizeof x);
+        for (int i = 0; i < P.n; ++i) { x.r1[i] = (uint32_t)gsl_rng_uniform_int(r, mask + 1); x.r2[i] = x.r1[i] ^ 0x55u; }
+        indiv y = x;
+        mutate(&y, &P, r, 1);
+        int changed = 0;
+        for (int i = 0; i < P.n; ++i) {
+            uint32_t d1 = x.r1[i] ^ y.r1[i], d2 = x.r2[i] ^ y.r2[i];
+            uint32_t d = d1 | d2;
+            if (!d) continue;
+            changed += __builtin_popcount(d1) + __builtin_popcount(d2);
+            CHECK((y.r1[i] | y.r2[i]) <= mask, "mutation stays within region bits");
+            if (d & 1u) {
+                ++ctrl;
+                if ((d1 & 1u) ? (y.r1[i] & 1u) : (y.r2[i] & 1u)) ++on; else ++off;
+            }
+        }
+        CHECK(changed == 1, "exactly one bit flips per mutation (got %d)", changed);
+        ++total;
+    }
+    double f = (double)ctrl / total;
+    CHECK(fabs(f - 0.1) < 0.005, "control-bit fraction %.4f ~ p_ctrl 0.1", f);
+    CHECK(on > 0.4 * ctrl && off > 0.4 * ctrl, "control flips are symmetric (on %ld off %ld)", on, off);
+    gsl_rng_free(r);
+
+    /* direct model flips phenotype bits only */
+    params D = base_params(10);
+    D.model = MODEL_DIRECT;
+    gsl_rng *r2 = rng(4);
+    indiv x;
+    memset(&x, 0, sizeof x);
+    mutate(&x, &D, r2, 1);
+    CHECK(__builtin_popcount(x.pheno) == 1 && x.pheno < (1u << 10), "direct mutation flips one gene");
+    gsl_rng_free(r2);
+}
+
+static void test_recombination(void)
+{
+    params P = base_params(10);
+    gsl_rng *r = rng(5);
+    indiv a, b, c;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    for (int i = 0; i < P.n; ++i) { a.r1[i] = 100 + i; a.r2[i] = 200 + i; b.r1[i] = 300 + i; b.r2[i] = 400 + i; }
+
+    long from_a = 0, total = 0;
+    for (int t = 0; t < 20000; ++t) {
+        c = a;
+        recombine(&c, &a, &b, &P, r);
+        for (int i = 0; i < P.n; ++i) {
+            int is_a = c.r1[i] == a.r1[i] && c.r2[i] == a.r2[i];
+            int is_b = c.r1[i] == b.r1[i] && c.r2[i] == b.r2[i];
+            CHECK(is_a || is_b, "free: gene %d inherited intact from one parent", i);
+            from_a += is_a;
+            ++total;
+        }
+    }
+    CHECK(fabs((double)from_a / total - 0.5) < 0.01, "free recombination is 50/50");
+
+    P.recomb_mode = RECOMB_CROSSOVER;
+    int seen_k[MAX_GENES] = {0};
+    for (int t = 0; t < 20000; ++t) {
+        c = a;
+        recombine(&c, &a, &b, &P, r);
+        int k = 0;
+        while (k < P.n && c.r1[k] == a.r1[k]) ++k;
+        CHECK(k >= 1 && k <= P.n - 1, "crossover point in 1..n-1");
+        for (int i = k; i < P.n; ++i) CHECK(c.r1[i] == b.r1[i] && c.r2[i] == b.r2[i], "suffix from b");
+        seen_k[k]++;
+    }
+    for (int k = 1; k < P.n; ++k) CHECK(seen_k[k] > 0, "crossover point %d occurs", k);
+    gsl_rng_free(r);
+}
+
+static void test_selection(void)
+{
+    params P = base_params(4);
+    P.mu = 0;
+    double lut[MAX_GENES + 1];
+    fitness_table(&P, lut);
+    gsl_rng *r = rng(9);
+
+    population par = {4, calloc(4, sizeof(indiv))};
+    population ch = {40000, calloc(40000, sizeof(indiv))};
+    double cum[4];
+    /* fitness 1,2,3,4 -> expected parent frequencies 0.1..0.4 (set directly) */
+    for (int i = 0; i < 4; ++i) par.ind[i].fitness = i + 1;
+    reproduce(&par, &ch, &P, 1, r, lut, cum);
+    long cnt[4] = {0};
+    for (int c = 0; c < ch.N; ++c) {
+        CHECK(ch.ind[c].parent1 >= 0 && ch.ind[c].parent1 < 4 && ch.ind[c].parent2 == -1, "valid parent");
+        cnt[ch.ind[c].parent1]++;
+    }
+    for (int i = 0; i < 4; ++i)
+        CHECK(fabs(cnt[i] / 40000.0 - (i + 1) / 10.0) < 0.01, "parent %d frequency %.3f", i, cnt[i] / 40000.0);
+
+    /* neutral: uniform */
+    memset(cnt, 0, sizeof cnt);
+    reproduce(&par, &ch, &P, 0, r, lut, cum);
+    for (int c = 0; c < ch.N; ++c) cnt[ch.ind[c].parent1]++;
+    for (int i = 0; i < 4; ++i) CHECK(fabs(cnt[i] / 40000.0 - 0.25) < 0.01, "neutral parent %d", i);
+
+    /* zero-fitness individuals are never chosen */
+    par.ind[0].fitness = 0; par.ind[1].fitness = 0; par.ind[2].fitness = 0; par.ind[3].fitness = 1;
+    reproduce(&par, &ch, &P, 1, r, lut, cum);
+    int ok = 1;
+    for (int c = 0; c < ch.N; ++c) ok &= ch.ind[c].parent1 == 3;
+    CHECK(ok, "only the fit parent reproduces");
+
+    /* population size change: more children than parents */
+    population big = {100, calloc(100, sizeof(indiv))};
+    reproduce(&par, &big, &P, 0, r, lut, cum);
+    ok = 1;
+    for (int c = 0; c < big.N; ++c) ok &= big.ind[c].parent1 >= 0 && big.ind[c].parent1 < 4;
+    CHECK(ok, "growth draws parents only from the previous generation");
+
+    free(par.ind); free(ch.ind); free(big.ind);
+    gsl_rng_free(r);
+}
+
+static void test_genotype_count(void)
+{
+    params P = base_params(3);
+    population pop = {6, calloc(6, sizeof(indiv))};
+    for (int i = 0; i < 6; ++i) { pop.ind[i].r1[0] = (uint32_t)(i % 3); pop.ind[i].r2[2] = 7; }
+    CHECK(count_genotypes(&pop, &P) == 3, "3 distinct genotypes");
+    /* concatenation ambiguity of the legacy hash (1,11 vs 11,1) must not merge */
+    pop.ind[0].r1[0] = 1; pop.ind[0].r1[1] = 11;
+    pop.ind[1].r1[0] = 11; pop.ind[1].r1[1] = 1;
+    CHECK(count_genotypes(&pop, &P) == 5, "exact comparison, got %d", count_genotypes(&pop, &P));
+    free(pop.ind);
+}
+
+static char *run_to_string(params *P)
+{
+    char *buf = NULL;
+    size_t len = 0;
+    char err[256];
+    FILE *f = open_memstream(&buf, &len);
+    long last = run_simulation(P, f, NULL, err, sizeof err);
+    fclose(f);
+    if (last < 0) { fprintf(stderr, "run failed: %s\n", err); exit(1); }
+    return buf;
+}
+
+static void test_reproducibility(void)
+{
+    params P = base_params(8);
+    P.N = 200; P.generations = 200; P.mu = 0.2; P.recomb = 0.3; P.rob_mutations = 2;
+    P.freq = 20; P.seed = 99;
+    P.n_events = 1; P.events[0].generation = 50; P.events[0].size = 300;
+    char *a = run_to_string(&P);
+    char *b = run_to_string(&P);
+    CHECK(strcmp(a, b) == 0, "same seed -> identical output");
+    P.seed = 100;
+    char *c = run_to_string(&P);
+    CHECK(strcmp(a, c) != 0, "different seed -> different output");
+
+    /* robustness probing must not change the trajectory */
+    P.seed = 99; P.rob_mutations = 0;
+    char *d = run_to_string(&P);
+    /* compare the mean_fitness column (4th) line by line */
+    char *sa, *sd, *la = strtok_r(a, "\n", &sa), *ld = strtok_r(d, "\n", &sd);
+    int same = 1;
+    while (la && ld) {
+        double fa, fd; long ga, gd; int na, nd, xa, xd;
+        if (sscanf(la, "%ld %d %d %lf", &ga, &na, &xa, &fa) == 4 && sscanf(ld, "%ld %d %d %lf", &gd, &nd, &xd, &fd) == 4)
+            same &= (ga == gd && na == nd && fa == fd);
+        la = strtok_r(NULL, "\n", &sa); ld = strtok_r(NULL, "\n", &sd);
+    }
+    CHECK(same, "robustness probes do not alter evolution");
+    free(a); free(b); free(c); free(d);
+}
+
+static void test_population_events(void)
+{
+    params P = base_params(6);
+    P.N = 50; P.generations = 30; P.freq = 1; P.seed = 1; P.selection = 1;
+    P.n_events = 2;
+    P.events[0].generation = 10; P.events[0].size = 120;
+    P.events[1].generation = 21; P.events[1].size = 7;
+    char *s = run_to_string(&P);
+    char *save, *line = strtok_r(s, "\n", &save);
+    int ok = 1;
+    line = strtok_r(NULL, "\n", &save);   /* skip header */
+    while (line) {
+        long g; int N, sel; double mf;
+        sscanf(line, "%ld %d %d %lf", &g, &N, &sel, &mf);
+        int expect = g < 10 ? 50 : g < 21 ? 120 : 7;
+        ok &= (N == expect) && mf >= 0 && mf <= 1.0 + 1e-12;
+        line = strtok_r(NULL, "\n", &save);
+    }
+    CHECK(ok, "population size follows -eN events; mean fitness stays in [0,1]");
+    free(s);
+}
+
+static void test_direct_reaches_target(void)
+{
+    params P = base_params(10);
+    P.model = MODEL_DIRECT;
+    P.N = 200; P.generations = 5000; P.mu = 0.05; P.seed = 4; P.freq = 1;
+    P.target_fitness = 0.9;
+    char err[256];
+    FILE *f = fopen("/dev/null", "w");
+    long last = run_simulation(&P, f, NULL, err, sizeof err);
+    fclose(f);
+    CHECK(last > 0 && last < 5000, "direct model reaches target fitness (stopped at %ld)", last);
+}
+
+int main(void)
+{
+    test_interaction();
+    test_development();
+    test_fitness();
+    test_mutation();
+    test_recombination();
+    test_selection();
+    test_genotype_count();
+    test_reproducibility();
+    test_population_events();
+    test_direct_reaches_target();
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

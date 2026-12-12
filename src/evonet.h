@@ -1,0 +1,168 @@
+/*
+ * evonet: forward simulation of gene regulatory network (GRN) evolution.
+ *
+ * Genotype (model "grn"): every gene i has two regulatory regions, each a
+ * string of `bits` bits stored in a uint32_t:
+ *   R1[i]  cis region of gene i (how gene i is regulated)
+ *   R2[i]  trans product of gene i (how gene i regulates others)
+ * Bit 0 of each region is a control bit:
+ *   R1[i] bit 0 == 0  -> gene i ignores all regulators (no inputs)
+ *   R2[j] bit 0 == 1  -> gene j is an activator, 0 -> a repressor
+ * Bits 1..bits-1 are "binding" bits. The strength with which gene j
+ * regulates gene i is the number of shared binding bits:
+ *   W[i][j] = sign(j) * popcount((R1[i] >> 1) & (R2[j] >> 1))   if R1[i] bit0
+ *           = 0                                                otherwise
+ * The normalised strength W / (bits - 1) lies in [-1, 1].
+ *
+ * Development: binary states s_i in {0,1}, all genes start in `init_state`.
+ *   s_i(t+1) = 1  if  sum_j W[i][j] s_j(t) > 0,  else 0
+ * The map is iterated until a state repeats (fixed point or cycle). The
+ * phenotype is the attractor.
+ *
+ * Model "direct": the genotype is the phenotype (n bits); a mutation flips
+ * one phenotype bit. Everything else (selection, fitness, output) is shared
+ * with the GRN model, so the two can be compared on identical terms.
+ */
+#ifndef EVONET_H
+#define EVONET_H
+
+#include <stdint.h>
+#include <stdio.h>
+#include <gsl/gsl_rng.h>
+
+#define EVONET_VERSION "2.0.0-dev"
+#define MAX_GENES 16          /* development state fits in uint32, 2^16 states */
+#define MAX_BITS 31           /* region width, incl. control bit */
+#define MAX_EVENTS 256
+
+typedef enum { MODEL_GRN = 0, MODEL_DIRECT = 1 } model_t;
+typedef enum { RECOMB_FREE = 0, RECOMB_CROSSOVER = 1 } recomb_t;
+typedef enum { CYCLE_MIN = 0, CYCLE_MEAN = 1 } cycle_fit_t;
+typedef enum { INIT_RANDOM = 0, INIT_CLONAL = 1, INIT_FILE = 2 } init_t;
+
+typedef struct {
+    int generation;
+    int size;
+} size_event;
+
+typedef struct {
+    /* model */
+    model_t model;
+    int n;                 /* genes */
+    int bits;              /* bits per region incl. control bit */
+    uint32_t init_state;   /* developmental starting state (bit i = gene i) */
+    cycle_fit_t cycle_fit; /* fitness of a cyclic attractor */
+
+    /* population */
+    int N;
+    long generations;      /* maximum number of generations */
+    int selection;         /* 1 = fitness-proportional, 0 = neutral */
+    long switch_gen;       /* toggle selection at this generation (-1 = never) */
+    size_event events[MAX_EVENTS];
+    int n_events;
+
+    /* mutation */
+    double mu;             /* Poisson mean number of mutations per offspring */
+    double p_ctrl;         /* probability a mutation hits the control bit */
+
+    /* recombination */
+    double recomb;         /* probability an offspring has two parents */
+    recomb_t recomb_mode;
+
+    /* fitness: f(d) = exp(-(d^p) / s), d = mismatches over key genes */
+    double s;
+    double p;
+    uint32_t target;       /* optimal phenotype (bit i = gene i) */
+    int key_genes;         /* genes 0..key_genes-1 are under selection */
+
+    /* initialisation */
+    init_t init;
+    uint32_t init_min, init_max;  /* random R1/R2 values in [min,max] */
+    char init_file[1024];
+    uint32_t init_pheno;   /* direct model starting phenotype */
+
+    /* stopping */
+    double target_fitness; /* stop when mean fitness >= this (<0 = never) */
+    long extra_gens;       /* keep going this many generations after that */
+
+    /* output */
+    long freq;             /* stats every freq generations */
+    long dump_freq;        /* population dump every dump_freq generations (0 = never) */
+    int rob_mutations;     /* robustness test: mutations per probe (0 = off) */
+    char out_prefix[1024];
+    int verbose;
+
+    unsigned long seed;
+
+    /* raw command-line strings, resolved by params_validate once n is known */
+    char target_str[64];
+    int target_ones;       /* -1 = unset */
+    char init_state_str[64];
+    char init_pheno_str[64];
+} params;
+
+typedef struct {
+    uint32_t r1[MAX_GENES];
+    uint32_t r2[MAX_GENES];
+    uint32_t pheno;        /* representative attractor state (worst state of a cycle) */
+    int period;            /* attractor length: 1 = fixed point */
+    int dist;              /* mismatches of pheno against target over key genes */
+    double fitness;
+    int parent1, parent2;  /* indices in previous generation (-1 if none) */
+    int n_mut;             /* mutations received at birth */
+} indiv;
+
+typedef struct {
+    int N;
+    indiv *ind;
+} population;
+
+/* ---- grn.c ---- */
+int  interaction(uint32_t r1_i, uint32_t r2_j);
+void interaction_matrix(const indiv *x, int n, int W[MAX_GENES][MAX_GENES]);
+uint32_t develop_step(int W[MAX_GENES][MAX_GENES], int n, uint32_t s);
+/* Finds the attractor reached from init. Returns the period; fills *first
+ * with one state of the attractor (the first one reached). */
+int  find_attractor(int W[MAX_GENES][MAX_GENES], int n, uint32_t init, uint32_t *first);
+void fitness_table(const params *P, double *lut);   /* lut[0..key_genes] */
+int  phenotype_distance(uint32_t pheno, const params *P);
+void evaluate(indiv *x, const params *P, const double *lut);
+
+/* ---- population.c ---- */
+uint32_t region_mask(int bits);
+void mutate(indiv *x, const params *P, gsl_rng *r, int n_mutations);
+void recombine(indiv *child, const indiv *a, const indiv *b, const params *P, gsl_rng *r);
+int  init_population(population *pop, const params *P, gsl_rng *r, char *err, size_t errlen);
+void reproduce(const population *parents, population *children, const params *P,
+               int selection, gsl_rng *r, const double *lut, double *cum);
+int  count_genotypes(const population *pop, const params *P);
+
+/* ---- sim.c ---- */
+typedef struct {
+    long gen;
+    int N;
+    double mean_fit, sd_fit, max_fit;
+    double frac_opt;       /* fraction with distance 0 */
+    double mean_dist;
+    int n_genotypes;
+    double frac_cyclic;
+    double mean_open_nonkey;
+    double rob_same_pheno; /* fraction of mutants with unchanged attractor (NaN if off) */
+    double rob_mean_fit_ratio;
+} gen_stats;
+
+void compute_stats(const population *pop, const params *P, long gen, gsl_rng *rob_rng,
+                   const double *lut, gen_stats *st);
+/* Runs the simulation. Output files may be NULL. Returns the last generation
+ * simulated, or -1 on error. */
+long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, size_t errlen);
+
+/* ---- params.c ---- */
+void params_default(params *P);
+int  params_parse(params *P, int argc, char **argv, char *err, size_t errlen);
+int  params_validate(params *P, char *err, size_t errlen);
+void params_write(const params *P, FILE *f);
+int  parse_bitstring(const char *s, int n, uint32_t *out);
+void print_usage(FILE *f);
+
+#endif
