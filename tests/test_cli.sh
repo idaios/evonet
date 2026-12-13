@@ -28,6 +28,11 @@ bad "$BIN" -bits 5 -init_range 0 64
 bad "$BIN" -init_file does_not_exist.txt
 bad "$BIN" -model direct -init_file x.txt
 bad "$BIN" -init_pheno 0000000000
+bad "$BIN" -null_walk 100
+bad "$BIN" -shift 10 11
+bad "$BIN" -shift 0 1
+bad "$BIN" -shift_start 5
+bad "$BIN" -lineage -1
 bad "$BIN" -eN 10 5 -eN 10 6
 
 # a normal run writes all files

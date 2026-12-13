@@ -75,6 +75,11 @@ make sanitize                         # tests under AddressSanitizer/UBSan
 
 # start from given genotypes (one individual per line: R1[0..n-1] R2[0..n-1])
 ./evonet -n 10 -N 500 -init_file start.txt -out run
+
+# changing environment (2 target genes flip every 200 generations); neighbourhoods of 40
+# individuals against a neutral-walk null; pedigree contributions over 20 generations
+./evonet -n 10 -bits 10 -N 500 -mu 0.5 -target 1100110011 -p 1 -shift 200 2 \
+         -neigh 40 -null_walk 2000 -lineage 20 -recomb 0.5 -recomb_mode crossover -out run
 ```
 
 Run `./evonet -h` for all options. Bit strings (`-target`, `-init_state`,
@@ -91,8 +96,9 @@ Run `./evonet -h` for all options. Bit strings (`-target`, `-init_state`,
 `stats.tsv` columns: `generation, N, selection, mean_fitness, sd_fitness, max_fitness,
 frac_optimal, mean_distance, n_genotypes, frac_cyclic, mean_open_nonkey,
 rob_same_phenotype, rob_fitness_ratio, neigh_better, neigh_neutral, neigh_worse,
-frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio`. Columns that
-don't apply are `NA`.
+frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio,
+neigh_mean_fitness, null_better, null_neutral, null_worse, null_mean_fitness, lineage_cor,
+lineage_slope, lineage_frac, adj_ratio, target`. Columns that don't apply are `NA`.
 
 - `mean_open_nonkey` counts genes outside the key set that are on.
 - The two robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
@@ -100,7 +106,15 @@ don't apply are `NA`.
 - The three `neigh_*` columns (`-neigh K`) describe the single-mutant neighbourhood of K
   random individuals (everyone if K ≥ N). Every possible single-bit mutant is developed and
   weighted by its probability under the mutation model. The columns give the probability
-  that a random mutation is beneficial, neutral or deleterious.
+  that a random mutation is beneficial, neutral or deleterious. `neigh_mean_fitness` is the
+  expected fitness of a random single mutant: the quality of the neighbourhood as a whole,
+  whether or not it holds genotypes fitter than the individual.
+- The `null_*` columns (`-null_walk L`, needs `-neigh`) are the same four quantities for a
+  null: each sampled genotype is moved by a random walk of L proposed mutations that accepts
+  only mutants of equal fitness, and the neighbourhood of the end point is scored. The
+  proposal is symmetric, so for large L the null samples genotypes of the same fitness
+  (in the same connected neutral set) uniformly. Population minus null tells whether
+  evolution has placed the population in better-than-random neighbourhoods.
 - The parent–offspring columns measure how well fitness is transmitted:
   - `frac_recombinant`: the fraction of offspring with two parents;
   - `po_slope`: the least-squares slope of offspring fitness on parent fitness (mid-parent
@@ -109,8 +123,20 @@ don't apply are `NA`.
   - `recomb_fitness_ratio`: mean offspring/mid-parent fitness among recombinants.
 
   The slopes are `NA` when parents show no fitness variance.
-- Robustness and neighbourhood probes use their own random streams, so switching them on
-  does not change the evolutionary trajectory.
+- The `lineage_*` columns (`-lineage K`) follow the pedigree back K generations. Every
+  individual alive at generation g counts 1; its count goes to its parent, or half to each
+  of two parents. This gives each individual of generation g-K its contribution to
+  generation g. `lineage_cor` is the correlation between that contribution and the
+  individual's fitness, `lineage_slope` the slope of relative contribution on relative
+  fitness, `lineage_frac` the fraction of generation g-K with any descendants at g.
+- `adj_ratio`: mean |interaction| between genes next to each other on the chromosome divided
+  by the mean over all pairs (1 = no clustering). Crossover recombination separates distant
+  genes more often, so interactions may concentrate between neighbours.
+- `target` is the current optimum (it changes with `-shift T K`: from `-shift_start`, every
+  T generations K random key genes flip, before that generation's parents are chosen).
+- The robustness, neighbourhood and null probes use their own random streams, so switching
+  them on does not change the evolutionary trajectory. Environmental shifts also have their
+  own stream, so the sequence of targets depends only on the seed.
 
 Runs are exactly reproducible from the seed in `info.txt`.
 

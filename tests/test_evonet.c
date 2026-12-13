@@ -397,15 +397,18 @@ static void test_neighbourhood(void)
     memset(&x, 0, sizeof x);
     x.pheno = 0x3FFu & ~0x7u;            /* 3 genes wrong */
     evaluate(&x, &D, lut);
-    neighbourhood(&x, &D, lut, &b, &nt, &w);
+    neighbourhood(&x, &D, lut, &b, &nt, &w, NULL);
     CHECK(fabs(b - 0.3) < 1e-12 && fabs(w - 0.7) < 1e-12 && nt == 0.0, "direct: 3/10 beneficial (%g %g %g)", b, nt, w);
+    double mf;
+    neighbourhood(&x, &D, lut, &b, &nt, &w, &mf);
+    CHECK(fabs(mf - (0.3 * lut[2] + 0.7 * lut[4])) < 1e-12, "direct: mean mutant fitness (%g)", mf);
 
     /* non-key genes are neutral */
     D.key_genes = 4;
     fitness_table(&D, lut);
     x.pheno = 0xFu;                      /* key genes all right */
     evaluate(&x, &D, lut);
-    neighbourhood(&x, &D, lut, &b, &nt, &w);
+    neighbourhood(&x, &D, lut, &b, &nt, &w, NULL);
     CHECK(fabs(nt - 0.6) < 1e-12 && fabs(w - 0.4) < 1e-12 && b == 0.0, "direct: 6 non-key genes neutral");
 
     /* GRN: probabilities sum to one; an empty network has only neutral and
@@ -422,14 +425,14 @@ static void test_neighbourhood(void)
             y.r2[i] = (uint32_t)gsl_rng_uniform_int(r, region_mask(G.bits) + 1u);
         }
         evaluate(&y, &G, lut);
-        neighbourhood(&y, &G, lut, &b, &nt, &w);
+        neighbourhood(&y, &G, lut, &b, &nt, &w, NULL);
         CHECK(fabs(b + nt + w - 1.0) < 1e-9, "GRN neighbourhood probabilities sum to 1 (%g)", b + nt + w);
     }
     gsl_rng_free(r);
     indiv e;
     memset(&e, 0, sizeof e);             /* all regions 0: nothing can switch a gene on */
     evaluate(&e, &G, lut);
-    neighbourhood(&e, &G, lut, &b, &nt, &w);
+    neighbourhood(&e, &G, lut, &b, &nt, &w, NULL);
     CHECK(fabs(nt - 1.0) < 1e-12, "empty network: every single mutant is neutral (%g)", nt);
 }
 
@@ -478,6 +481,184 @@ static void test_parent_offspring(void)
     free(s);
 }
 
+static void test_neutral_walk(void)
+{
+    double lut[MAX_GENES + 1];
+    gsl_rng *r = rng(5);
+
+    /* direct model with 4 key genes of 10: the walk may only move the 6
+     * non-key genes, and must keep the key genes and the fitness */
+    params D = base_params(10);
+    D.model = MODEL_DIRECT;
+    D.key_genes = 4;
+    fitness_table(&D, lut);
+    indiv x;
+    memset(&x, 0, sizeof x);
+    x.pheno = 0x5u;                      /* 2 key genes wrong */
+    evaluate(&x, &D, lut);
+    int moved = 0;
+    for (int t = 0; t < 100; ++t) {
+        indiv y = x;
+        neutral_walk(&y, &D, lut, 50, r);
+        CHECK(y.fitness == x.fitness, "neutral walk keeps fitness");
+        CHECK((y.pheno & 0xFu) == 0x5u, "neutral walk never changes key genes");
+        if (y.pheno != x.pheno) ++moved;
+    }
+    CHECK(moved > 90, "neutral walk moves along non-key genes (%d/100)", moved);
+
+    /* GRN: fitness is preserved for random networks */
+    params G = base_params(6);
+    fitness_table(&G, lut);
+    for (int t = 0; t < 100; ++t) {
+        indiv y;
+        memset(&y, 0, sizeof y);
+        for (int i = 0; i < G.n; ++i) {
+            y.r1[i] = (uint32_t)gsl_rng_uniform_int(r, region_mask(G.bits) + 1u);
+            y.r2[i] = (uint32_t)gsl_rng_uniform_int(r, region_mask(G.bits) + 1u);
+        }
+        evaluate(&y, &G, lut);
+        indiv z = y;
+        neutral_walk(&z, &G, lut, 200, r);
+        CHECK(fabs(z.fitness - y.fitness) < 1e-12, "GRN neutral walk keeps fitness");
+    }
+    gsl_rng_free(r);
+}
+
+static void test_shift_target(void)
+{
+    params P = base_params(10);
+    P.key_genes = 6;
+    gsl_rng *r = rng(9);
+    for (int t = 0; t < 1000; ++t) {
+        uint32_t before = P.target;
+        int k = 1 + t % 6;
+        shift_target(&P, k, r);
+        uint32_t diff = before ^ P.target;
+        CHECK(__builtin_popcount(diff) == k, "shift flips exactly k genes");
+        CHECK((diff & ~0x3Fu) == 0, "shift never touches non-key genes");
+    }
+    gsl_rng_free(r);
+}
+
+static void test_adjacency_ratio(void)
+{
+    /* gene j's product has binding bit j+1; gene i's cis region binds the
+     * products of its chromosome neighbours only -> ratio = n/2 */
+    int n = 6;
+    indiv x;
+    memset(&x, 0, sizeof x);
+    for (int j = 0; j < n; ++j) x.r2[j] = (1u << (j + 1)) | 1u;
+    for (int i = 0; i < n; ++i) {
+        x.r1[i] = 1u;
+        if (i > 0) x.r1[i] |= 1u << i;          /* neighbour i-1 */
+        if (i < n - 1) x.r1[i] |= 1u << (i + 2); /* neighbour i+1 */
+    }
+    double a = adjacency_ratio(&x, n);
+    CHECK(fabs(a - n / 2.0) < 1e-12, "adjacent-only network: ratio n/2 (%g)", a);
+
+    /* everyone binds everyone equally -> 1 */
+    for (int i = 0; i < n; ++i) { x.r1[i] = 0xFFu; x.r2[i] = 0xFFu; }
+    a = adjacency_ratio(&x, n);
+    CHECK(fabs(a - 1.0) < 1e-12, "uniform network: ratio 1 (%g)", a);
+
+    memset(&x, 0, sizeof x);
+    CHECK(isnan(adjacency_ratio(&x, n)), "empty network: NaN");
+}
+
+static void test_pedigree(void)
+{
+    /* generation 0: fitness 1,2,3. generation 1: child0 <- 0, child1 <- (0,2),
+     * child2 <- 0. Contributions: 2.5, 0, 0.5. */
+    pedigree pd;
+    CHECK(pedigree_init(&pd, 1, 3) == 0, "pedigree init");
+    indiv g0[3], g1[3];
+    memset(g0, 0, sizeof g0);
+    memset(g1, 0, sizeof g1);
+    for (int i = 0; i < 3; ++i) { g0[i].fitness = i + 1; g0[i].parent1 = g0[i].parent2 = -1; }
+    g1[0].parent1 = 0; g1[0].parent2 = -1;
+    g1[1].parent1 = 0; g1[1].parent2 = 2;
+    g1[2].parent1 = 0; g1[2].parent2 = -1;
+    population p0 = {3, g0}, p1 = {3, g1};
+    gen_stats st;
+    pedigree_record(&pd, &p0);
+    pedigree_stats(&pd, &st);
+    CHECK(isnan(st.lin_cor), "lineage NA before K+1 generations");
+    pedigree_record(&pd, &p1);
+    pedigree_stats(&pd, &st);
+    CHECK(fabs(st.lin_frac - 2.0 / 3.0) < 1e-12, "lineage_frac 2/3 (%g)", st.lin_frac);
+    CHECK(fabs(st.lin_cor - (-(2.0 / 3.0) / sqrt((2.0 / 3.0) * (3.5 / 3.0)))) < 1e-12, "lineage_cor (%g)", st.lin_cor);
+    CHECK(fabs(st.lin_slope - (-2.0)) < 1e-12, "lineage_slope -2 (%g)", st.lin_slope);
+
+    /* a third generation, all clones of child 1: K=1 now looks at g1 -> g2
+     * and the oldest generation has been overwritten in the ring */
+    indiv g2[3];
+    memset(g2, 0, sizeof g2);
+    for (int i = 0; i < 3; ++i) { g2[i].parent1 = 1; g2[i].parent2 = -1; g1[i].fitness = 1.0 + i; }
+    population p2 = {3, g2};
+    pd.filled = 0;                       /* re-record g1 with fitness */
+    pedigree_record(&pd, &p1);
+    pedigree_record(&pd, &p2);
+    pedigree_stats(&pd, &st);
+    CHECK(fabs(st.lin_frac - 1.0 / 3.0) < 1e-12 && fabs(st.lin_cor) < 1e-12, "all descend from the middle individual");
+    pedigree_free(&pd);
+
+    /* K = 2 through a chain: g0 -> g1 -> g2 above gives contributions of g0:
+     * g2 all from g1[1] whose parents are 0 and 2 -> 1.5, 0, 1.5 */
+    CHECK(pedigree_init(&pd, 2, 3) == 0, "pedigree init K=2");
+    pedigree_record(&pd, &p0);
+    pedigree_record(&pd, &p1);
+    pedigree_record(&pd, &p2);
+    pedigree_stats(&pd, &st);
+    CHECK(fabs(st.lin_frac - 2.0 / 3.0) < 1e-12, "K=2 lineage_frac (%g)", st.lin_frac);
+    CHECK(fabs(st.lin_cor) < 1e-12, "K=2: contributions 1.5,0,1.5 uncorrelated with 1,2,3 (%g)", st.lin_cor);
+    pedigree_free(&pd);
+}
+
+static void test_environment_and_lineage_run(void)
+{
+    /* changing environment: the target column changes exactly at shifts */
+    params P = base_params(8);
+    P.model = MODEL_DIRECT;
+    P.N = 200; P.generations = 40; P.freq = 1; P.mu = 0.5; P.seed = 3;
+    P.shift_every = 10; P.shift_start = 10; P.shift_genes = 2;
+    P.lineage = 5;
+    char *s = run_to_string(&P);
+    /* compare the last field of consecutive data lines */
+    char *copy = strdup(s), *save, *line = strtok_r(copy, "\n", &save);
+    line = strtok_r(NULL, "\n", &save);
+    char prev[MAX_GENES + 1] = "";
+    int g = 0, changes = 0, bad_change = 0;
+    while (line) {
+        const char *t = strrchr(line, '\t') + 1;
+        if (prev[0] && strcmp(prev, t)) {
+            ++changes;
+            if (g % 10 != 0) ++bad_change;
+            int diff = 0;
+            for (int i = 0; i < 8; ++i) diff += prev[i] != t[i];
+            CHECK(diff == 2, "a shift flips 2 genes (%d)", diff);
+        }
+        strcpy(prev, t);
+        ++g;
+        line = strtok_r(NULL, "\n", &save);
+    }
+    CHECK(changes == 4 && bad_change == 0, "4 shifts at generations 10,20,30,40 (%d, %d off)", changes, bad_change);
+    free(copy);
+
+    /* lineage columns: NA for the first K generations, then defined */
+    double v[64];
+    copy = strdup(s);
+    int k = column(copy, 25, v, 64);      /* lineage_cor */
+    CHECK(k == 41, "41 stats lines (%d)", k);
+    for (int i = 0; i < 5; ++i) CHECK(isnan(v[i]), "lineage_cor NA at generation %d", i);
+    int pos = 0;
+    /* generation 0 is clonal (no fitness variance), so the cohort of
+     * generation 0 seen at generation 5 has no defined correlation */
+    for (int i = 6; i < k; ++i) { CHECK(!isnan(v[i]), "lineage_cor defined at %d", i); if (v[i] > 0) ++pos; }
+    CHECK(pos > 25, "under selection fitter ancestors leave more descendants (%d/35 positive)", pos);
+    free(copy);
+    free(s);
+}
+
 int main(void)
 {
     test_interaction();
@@ -492,6 +673,11 @@ int main(void)
     test_direct_reaches_target();
     test_neighbourhood();
     test_parent_offspring();
+    test_neutral_walk();
+    test_shift_target();
+    test_adjacency_ratio();
+    test_pedigree();
+    test_environment_and_lineage_run();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -34,6 +34,7 @@ void params_default(params *P)
     strcpy(P->out_prefix, "evonet");
     P->seed = (unsigned long)time(NULL) ^ ((unsigned long)getpid() << 16);
     P->target_ones = -1;
+    P->shift_start = -1;            /* resolved to shift_every */
 }
 
 void print_usage(FILE *f)
@@ -62,6 +63,9 @@ void print_usage(FILE *f)
 "  -target BITS           optimal phenotype, gene 0 first (default all 1)\n"
 "  -target_ones K         optimal phenotype: genes 0..K-1 on, the rest off\n"
 "  -key_genes K           only genes 0..K-1 are under selection (default n)\n"
+"  -shift T K             changing environment: every T generations flip K random\n"
+"                         key genes of the target (default: constant environment)\n"
+"  -shift_start G         generation of the first shift (default T)\n"
 "\n"
 "Mutation and recombination\n"
 "  -mu FLOAT              mean (Poisson) number of mutations per offspring (default 0.01)\n"
@@ -83,6 +87,10 @@ void print_usage(FILE *f)
 "  -rob K                 robustness probe with K mutations per individual at each stats line\n"
 "  -neigh K               score the whole single-mutant neighbourhood of K random individuals\n"
 "                         (K >= N: everyone) at each stats line\n"
+"  -null_walk L           with -neigh: also score each sampled genotype after a neutral\n"
+"                         walk of L proposals (null for genotypes of the same fitness)\n"
+"  -lineage K             pedigree contributions of generation g-K to generation g,\n"
+"                         against their fitness (lineage_* columns)\n"
 "  -out PREFIX            output prefix (default 'evonet'): PREFIX.stats.tsv, PREFIX.pop.tsv,\n"
 "                         PREFIX.info.txt\n"
 "  -seed INT              random seed (default from time and pid; always recorded)\n"
@@ -171,6 +179,15 @@ int params_parse(params *P, int argc, char **argv, char *err, size_t errlen)
             P->init_max = (uint32_t)hi;
             i += 2;
             continue;
+        } else if (!strcmp(a, "-shift")) {
+            long t, k;
+            if (need(i, argc, 2, a, err, errlen)) return -1;
+            if (to_long(argv[i + 1], &t) || to_long(argv[i + 2], &k) || t < 1 || k < 1)
+                BAD(a, argv[i + 1]);
+            P->shift_every = t;
+            P->shift_genes = (int)k;
+            i += 2;
+            continue;
         } else if (!strcmp(a, "-eN")) {
             long g, sz;
             if (need(i, argc, 2, a, err, errlen)) return -1;
@@ -197,6 +214,9 @@ int params_parse(params *P, int argc, char **argv, char *err, size_t errlen)
         else if (!strcmp(a, "-dump_freq"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->dump_freq = l; }
         else if (!strcmp(a, "-rob"))         { if (to_long(v, &l) || l < 0) BAD(a, v); P->rob_mutations = (int)l; }
         else if (!strcmp(a, "-neigh"))       { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh_sample = (int)l; }
+        else if (!strcmp(a, "-null_walk"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->null_walk = l; }
+        else if (!strcmp(a, "-lineage"))     { if (to_long(v, &l) || l < 0 || l > 100000) BAD(a, v); P->lineage = (int)l; }
+        else if (!strcmp(a, "-shift_start")) { if (to_long(v, &l) || l < 1) BAD(a, v); P->shift_start = l; }
         else if (!strcmp(a, "-seed"))        { if (to_long(v, &l) || l < 0) BAD(a, v); P->seed = (unsigned long)l; }
         /* real options */
         else if (!strcmp(a, "-mu"))             { if (to_double(v, &d)) BAD(a, v); P->mu = d; }
@@ -276,6 +296,14 @@ int params_validate(params *P, char *err, size_t errlen)
         P->init_pheno = 0;
     }
 
+    if (P->null_walk > 0 && P->neigh_sample == 0) FAIL("-null_walk needs -neigh");
+    if (P->shift_every > 0) {
+        if (P->shift_genes > P->key_genes) FAIL("-shift K must be <= key_genes = %d", P->key_genes);
+        if (P->shift_start < 0) P->shift_start = P->shift_every;
+    } else if (P->shift_start >= 0) {
+        FAIL("-shift_start needs -shift");
+    }
+
     uint32_t rmask = region_mask(P->bits);
     if (P->init_max == 0xFFFFFFFFu) P->init_max = rmask;
     if (P->init_max > rmask) FAIL("-init_range MAX must be <= 2^bits - 1 = %u", rmask);
@@ -317,4 +345,6 @@ void params_write(const params *P, FILE *f)
     if (P->model == MODEL_DIRECT) fprintf(f, "init_pheno\t%s\n", ip);
     fprintf(f, "target_fitness\t%g\nextra_gens\t%ld\nfreq\t%ld\ndump_freq\t%ld\nrob\t%d\nneigh\t%d\n",
             P->target_fitness, P->extra_gens, P->freq, P->dump_freq, P->rob_mutations, P->neigh_sample);
+    fprintf(f, "null_walk\t%ld\nlineage\t%d\nshift\t%ld\t%d\nshift_start\t%ld\n", P->null_walk,
+            P->lineage, P->shift_every, P->shift_genes, P->shift_start);
 }

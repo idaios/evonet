@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include "evonet.h"
 
 /* Signed integer interaction strength of regulator j on target i.
@@ -125,9 +126,10 @@ static void classify(double f0, double f, double w, double *better, double *neut
 }
 
 void neighbourhood(const indiv *x, const params *P, const double *lut,
-                   double *better, double *neutral, double *worse)
+                   double *better, double *neutral, double *worse, double *mean_fit)
 {
     *better = *neutral = *worse = 0.0;
+    double mf = 0.0;
     indiv m;
 
     if (P->model == MODEL_DIRECT) {
@@ -136,7 +138,9 @@ void neighbourhood(const indiv *x, const params *P, const double *lut,
             m.pheno ^= 1u << i;
             evaluate(&m, P, lut);
             classify(x->fitness, m.fitness, 1.0 / P->n, better, neutral, worse);
+            mf += m.fitness / P->n;
         }
+        if (mean_fit) *mean_fit = mf;
         return;
     }
 
@@ -153,5 +157,56 @@ void neighbourhood(const indiv *x, const params *P, const double *lut,
                 else            m.r2[i] ^= 1u << bit;
                 evaluate(&m, P, lut);
                 classify(x->fitness, m.fitness, w, better, neutral, worse);
+                mf += w * m.fitness;
             }
+    if (mean_fit) *mean_fit = mf;
+}
+
+static int same_fitness(double a, double b)
+{
+    double tol = 1e-12 * (a > 0 ? a : 1.0);
+    return b >= a - tol && b <= a + tol;
+}
+
+void neutral_walk(indiv *x, const params *P, const double *lut, long steps, gsl_rng *r)
+{
+    double f0 = x->fitness;
+    indiv m;
+    for (long t = 0; t < steps; ++t) {
+        m = *x;
+        mutate(&m, P, r, 1);
+        evaluate(&m, P, lut);
+        if (same_fitness(f0, m.fitness))
+            *x = m;
+    }
+}
+
+void shift_target(params *P, int k, gsl_rng *r)
+{
+    int genes[MAX_GENES];
+    for (int i = 0; i < P->key_genes; ++i) genes[i] = i;
+    if (k > P->key_genes) k = P->key_genes;
+    for (int j = 0; j < k; ++j) {          /* partial Fisher-Yates */
+        int t = j + (int)gsl_rng_uniform_int(r, P->key_genes - j);
+        int g = genes[t]; genes[t] = genes[j]; genes[j] = g;
+        P->target ^= 1u << g;
+    }
+}
+
+double adjacency_ratio(const indiv *x, int n)
+{
+    if (n < 3) return NAN;
+    int W[MAX_GENES][MAX_GENES];
+    interaction_matrix(x, n, W);
+    double adj = 0.0, all = 0.0;
+    int nadj = 0, nall = 0;
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j) {
+            if (i == j) continue;
+            double a = abs(W[i][j]);
+            all += a; ++nall;
+            if (abs(i - j) == 1) { adj += a; ++nadj; }
+        }
+    if (all == 0.0) return NAN;
+    return (adj / nadj) / (all / nall);
 }

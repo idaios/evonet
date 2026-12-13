@@ -91,22 +91,53 @@ void compute_stats(const population *pop, const population *parents, const param
         st->rob_mean_fit_ratio = n_ratio ? ratio / n_ratio : NAN;
     }
 
-    st->neigh_better = st->neigh_neutral = st->neigh_worse = NAN;
+    st->neigh_better = st->neigh_neutral = st->neigh_worse = st->neigh_mean_fit = NAN;
+    st->null_better = st->null_neutral = st->null_worse = st->null_mean_fit = NAN;
     if (P->neigh_sample > 0 && neigh_rng) {
         /* all individuals if the sample is at least N, otherwise a random
-         * sample with replacement (separate RNG stream) */
+         * sample with replacement (separate RNG stream). With -null_walk,
+         * each sampled genotype is also moved by a neutral walk and the
+         * neighbourhood of the end point is scored: the null expectation
+         * for a genotype of the same fitness. */
         int k = P->neigh_sample >= pop->N ? pop->N : P->neigh_sample;
-        double b = 0, nt = 0, w = 0;
+        double b = 0, nt = 0, w = 0, mf = 0;
+        double zb = 0, zn = 0, zw = 0, zf = 0;
         for (int j = 0; j < k; ++j) {
             int i = (k == pop->N) ? j : (int)gsl_rng_uniform_int(neigh_rng, pop->N);
-            double bb, nn, ww;
-            neighbourhood(&pop->ind[i], P, lut, &bb, &nn, &ww);
-            b += bb; nt += nn; w += ww;
+            double bb, nn, ww, ff;
+            neighbourhood(&pop->ind[i], P, lut, &bb, &nn, &ww, &ff);
+            b += bb; nt += nn; w += ww; mf += ff;
+            if (P->null_walk > 0) {
+                indiv y = pop->ind[i];
+                neutral_walk(&y, P, lut, P->null_walk, neigh_rng);
+                neighbourhood(&y, P, lut, &bb, &nn, &ww, &ff);
+                zb += bb; zn += nn; zw += ww; zf += ff;
+            }
         }
         st->neigh_better = b / k;
         st->neigh_neutral = nt / k;
         st->neigh_worse = w / k;
+        st->neigh_mean_fit = mf / k;
+        if (P->null_walk > 0) {
+            st->null_better = zb / k;
+            st->null_neutral = zn / k;
+            st->null_worse = zw / k;
+            st->null_mean_fit = zf / k;
+        }
     }
+
+    st->adj_ratio = NAN;
+    if (P->model == MODEL_GRN) {
+        double sr = 0.0;
+        int nr = 0;
+        for (int i = 0; i < pop->N; ++i) {
+            double a = adjacency_ratio(&pop->ind[i], P->n);
+            if (!isnan(a)) { sr += a; ++nr; }
+        }
+        if (nr) st->adj_ratio = sr / nr;
+    }
+    st->target = P->target;
+    st->lin_cor = st->lin_slope = st->lin_frac = NAN;
 
     parent_offspring(pop, parents, st);
 }
@@ -116,23 +147,121 @@ static void write_stats_header(FILE *f)
     fprintf(f, "generation\tN\tselection\tmean_fitness\tsd_fitness\tmax_fitness\tfrac_optimal\t"
                "mean_distance\tn_genotypes\tfrac_cyclic\tmean_open_nonkey\t"
                "rob_same_phenotype\trob_fitness_ratio\tneigh_better\tneigh_neutral\tneigh_worse\t"
-               "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\n");
+               "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\t"
+               "neigh_mean_fitness\tnull_better\tnull_neutral\tnull_worse\tnull_mean_fitness\t"
+               "lineage_cor\tlineage_slope\tlineage_frac\tadj_ratio\ttarget\n");
 }
 
-static void write_stats(FILE *f, const gen_stats *st, int selection)
+static void bits_to_string(uint32_t v, int n, char *buf);
+
+static void write_stats(FILE *f, const gen_stats *st, int selection, int n)
 {
     fprintf(f, "%ld\t%d\t%d\t%.6f\t%.6f\t%.6f\t%.6f\t%.4f\t%d\t%.6f\t%.4f\t",
             st->gen, st->N, selection, st->mean_fit, st->sd_fit, st->max_fit, st->frac_opt,
             st->mean_dist, st->n_genotypes, st->frac_cyclic, st->mean_open_nonkey);
     double rest[] = {st->rob_same_pheno, st->rob_mean_fit_ratio, st->neigh_better, st->neigh_neutral,
                      st->neigh_worse, st->frac_recomb, st->po_slope, st->po_slope_recomb,
-                     st->recomb_fit_ratio};
+                     st->recomb_fit_ratio, st->neigh_mean_fit, st->null_better, st->null_neutral,
+                     st->null_worse, st->null_mean_fit, st->lin_cor, st->lin_slope, st->lin_frac,
+                     st->adj_ratio};
     int nrest = (int)(sizeof rest / sizeof rest[0]);
     for (int i = 0; i < nrest; ++i) {
         if (isnan(rest[i])) fprintf(f, "NA");
         else fprintf(f, "%.6f", rest[i]);
-        fputc(i == nrest - 1 ? '\n' : '\t', f);
+        fputc('\t', f);
     }
+    char buf[MAX_GENES + 1];
+    bits_to_string(st->target, n, buf);
+    fprintf(f, "%s\n", buf);
+}
+
+int pedigree_init(pedigree *pd, int K, int cap)
+{
+    memset(pd, 0, sizeof *pd);
+    pd->K = K;
+    pd->cap = cap;
+    size_t slots = (size_t)(K + 1);
+    pd->N = calloc(slots, sizeof(int));
+    pd->p1 = malloc(slots * cap * sizeof(int));
+    pd->p2 = malloc(slots * cap * sizeof(int));
+    pd->fit = malloc(slots * cap * sizeof(double));
+    pd->c = malloc((size_t)cap * sizeof(double));
+    pd->c2 = malloc((size_t)cap * sizeof(double));
+    if (!pd->N || !pd->p1 || !pd->p2 || !pd->fit || !pd->c || !pd->c2) {
+        pedigree_free(pd);
+        return -1;
+    }
+    return 0;
+}
+
+void pedigree_free(pedigree *pd)
+{
+    free(pd->N); free(pd->p1); free(pd->p2); free(pd->fit); free(pd->c); free(pd->c2);
+    memset(pd, 0, sizeof *pd);
+}
+
+static void pedigree_store(pedigree *pd, const population *pop, int slot)
+{
+    pd->N[slot] = pop->N;
+    size_t off = (size_t)slot * pd->cap;
+    for (int i = 0; i < pop->N; ++i) {
+        pd->p1[off + i] = pop->ind[i].parent1;
+        pd->p2[off + i] = pop->ind[i].parent2;
+        pd->fit[off + i] = pop->ind[i].fitness;
+    }
+}
+
+void pedigree_record(pedigree *pd, const population *pop)
+{
+    pedigree_store(pd, pop, (int)(pd->filled % (pd->K + 1)));
+    pd->filled++;
+}
+
+/* After an environmental shift the latest generation is re-evaluated: its
+ * recorded fitness must be the one selection acts on. */
+static void pedigree_refit(pedigree *pd, const population *pop)
+{
+    if (pd->filled > 0)
+        pedigree_store(pd, pop, (int)((pd->filled - 1) % (pd->K + 1)));
+}
+
+void pedigree_stats(pedigree *pd, gen_stats *st)
+{
+    st->lin_cor = st->lin_slope = st->lin_frac = NAN;
+    int S = pd->K + 1;
+    if (pd->filled < S) return;
+    int s = (int)((pd->filled - 1) % S);
+    for (int i = 0; i < pd->N[s]; ++i) pd->c[i] = 1.0;
+    for (int step = 0; step < pd->K; ++step) {
+        int prev = (s - 1 + S) % S;
+        size_t off = (size_t)s * pd->cap;
+        for (int i = 0; i < pd->N[prev]; ++i) pd->c2[i] = 0.0;
+        for (int i = 0; i < pd->N[s]; ++i) {
+            int a = pd->p1[off + i], b = pd->p2[off + i];
+            if (a < 0) continue;
+            if (b >= 0) { pd->c2[a] += 0.5 * pd->c[i]; pd->c2[b] += 0.5 * pd->c[i]; }
+            else pd->c2[a] += pd->c[i];
+        }
+        double *t = pd->c; pd->c = pd->c2; pd->c2 = t;
+        s = prev;
+    }
+    /* s is now the generation K back; c holds its contributions */
+    int n = pd->N[s];
+    const double *f = pd->fit + (size_t)s * pd->cap;
+    double sf = 0, sc = 0, sff = 0, scc = 0, sfc = 0;
+    int alive = 0;
+    for (int i = 0; i < n; ++i) {
+        sf += f[i]; sc += pd->c[i];
+        sff += f[i] * f[i]; scc += pd->c[i] * pd->c[i]; sfc += f[i] * pd->c[i];
+        if (pd->c[i] > 0) ++alive;
+    }
+    st->lin_frac = (double)alive / n;
+    double mf = sf / n, mc = sc / n;
+    double vf = sff / n - mf * mf, vc = scc / n - mc * mc, cov = sfc / n - mf * mc;
+    if (vf > 1e-15 && vc > 1e-15)
+        st->lin_cor = cov / sqrt(vf * vc);
+    if (vf > 1e-15 && mf > 0 && mc > 0)
+        st->lin_slope = (cov / (mf * mc)) / (vf / (mf * mf));   /* relative c on relative f */
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf)
@@ -182,9 +311,14 @@ static int max_population_size(const params *P)
     return m;
 }
 
-long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, size_t errlen)
+long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err, size_t errlen)
 {
+    params Q = *P0;            /* the target changes in a changing environment */
+    const params *P = &Q;
     gsl_rng *r = gsl_rng_alloc(gsl_rng_mt19937);
+    gsl_rng *env = gsl_rng_alloc(gsl_rng_mt19937);
+    gsl_rng_set(env, P->seed ^ 0x165667B19E3779F9ul);
+    pedigree pd = {0};
     gsl_rng *rob = gsl_rng_alloc(gsl_rng_mt19937);
     gsl_rng *neigh = gsl_rng_alloc(gsl_rng_mt19937);
     gsl_rng_set(r, P->seed);
@@ -210,6 +344,13 @@ long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, 
     }
     for (int i = 0; i < a.N; ++i)
         evaluate(&a.ind[i], P, lut);
+    if (P->lineage > 0) {
+        if (pedigree_init(&pd, P->lineage, cap) != 0) {
+            snprintf(err, errlen, "out of memory (pedigree)");
+            goto done;
+        }
+        pedigree_record(&pd, &a);
+    }
 
     population *cur = &a, *nxt = &b;
     gen_stats st;
@@ -231,7 +372,8 @@ long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, 
 
         if (stats_out && (gen % P->freq == 0 || last_line)) {
             compute_stats(cur, gen > 0 ? nxt : NULL, P, gen, rob, neigh, lut, &st);
-            write_stats(stats_out, &st, selection);
+            if (P->lineage > 0) pedigree_stats(&pd, &st);
+            write_stats(stats_out, &st, selection, P->n);
         }
         if (pop_out && P->dump_freq > 0 && (gen % P->dump_freq == 0 || last_line))
             write_pop(pop_out, cur, P, gen);
@@ -243,12 +385,22 @@ long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, 
         ++gen;
         if (P->switch_gen >= 0 && gen == P->switch_gen)
             selection = !selection;
+        if (P->shift_every > 0 && gen >= P->shift_start &&
+            (gen - P->shift_start) % P->shift_every == 0) {
+            /* the environment changes before this generation's parents are
+             * chosen: they are judged against the new optimum */
+            shift_target(&Q, P->shift_genes, env);
+            for (int i = 0; i < cur->N; ++i)
+                evaluate(&cur->ind[i], P, lut);
+            if (P->lineage > 0) pedigree_refit(&pd, cur);
+        }
         nxt->N = cur->N;
         while (next_event < P->n_events && P->events[next_event].generation == gen)
             nxt->N = P->events[next_event++].size;
 
         reproduce(cur, nxt, P, selection, r, lut, cum);
         population *tmp = cur; cur = nxt; nxt = tmp;
+        if (P->lineage > 0) pedigree_record(&pd, cur);
     }
     last = gen;
 
@@ -259,5 +411,7 @@ done:
     gsl_rng_free(r);
     gsl_rng_free(rob);
     gsl_rng_free(neigh);
+    gsl_rng_free(env);
+    pedigree_free(&pd);
     return last;
 }

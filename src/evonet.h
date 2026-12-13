@@ -90,6 +90,14 @@ typedef struct {
     long dump_freq;        /* population dump every dump_freq generations (0 = never) */
     int rob_mutations;     /* robustness test: mutations per probe (0 = off) */
     int neigh_sample;      /* individuals whose full 1-mutant neighbourhood is scored (0 = off) */
+    long null_walk;        /* neutral-walk length for the neighbourhood null (0 = off) */
+    int lineage;           /* K: report contributions of generation g-K to g (0 = off) */
+
+    /* changing environment: from shift_start on, every shift_every generations,
+     * K distinct random key genes of the target are flipped */
+    long shift_every;      /* 0 = constant environment */
+    long shift_start;      /* first shift (default shift_every) */
+    int shift_genes;
     char out_prefix[1024];
     int verbose;
 
@@ -130,9 +138,21 @@ int  phenotype_distance(uint32_t pheno, const params *P);
 void evaluate(indiv *x, const params *P, const double *lut);
 /* Scores every single-bit mutant of x, weighting each by its probability under
  * the mutation model, and returns the probability that a random mutation is
- * beneficial / neutral / deleterious (fitness higher / equal / lower). */
+ * beneficial / neutral / deleterious (fitness higher / equal / lower).
+ * *mean_fit (if not NULL) receives the expected fitness of a random mutant:
+ * the quality of the neighbourhood as a whole, whether or not it holds
+ * genotypes fitter than x. */
 void neighbourhood(const indiv *x, const params *P, const double *lut,
-                   double *better, double *neutral, double *worse);
+                   double *better, double *neutral, double *worse, double *mean_fit);
+/* Random walk of `steps` proposals under the mutation model, accepting only
+ * mutants with the same fitness as x. The proposal is symmetric, so the walk
+ * samples the neutral set of x (its connected part) uniformly in the limit. */
+void neutral_walk(indiv *x, const params *P, const double *lut, long steps, gsl_rng *r);
+/* Flips k distinct genes of the target among genes 0..key_genes-1. */
+void shift_target(params *P, int k, gsl_rng *r);
+/* Mean |W| between neighbouring genes divided by mean |W| over all i != j
+ * (NaN if the network has no interactions or n < 3). */
+double adjacency_ratio(const indiv *x, int n);
 
 /* ---- population.c ---- */
 uint32_t region_mask(int bits);
@@ -156,16 +176,42 @@ typedef struct {
     double rob_same_pheno; /* fraction of mutants with unchanged attractor (NaN if off) */
     double rob_mean_fit_ratio;
     double neigh_better, neigh_neutral, neigh_worse;  /* NaN if off */
+    double neigh_mean_fit; /* expected fitness of a random single mutant */
     double frac_recomb;    /* fraction of offspring with two parents */
     double po_slope;       /* regression of offspring on (mid)parent fitness, all offspring */
     double po_slope_recomb;/* the same, recombinant offspring only (NaN if none) */
     double recomb_fit_ratio; /* mean offspring / mid-parent fitness, recombinants */
+    double null_better, null_neutral, null_worse;     /* neighbourhood after a neutral walk (NaN if off) */
+    double null_mean_fit;
+    double lin_cor;        /* corr(fitness at g-K, pedigree contribution to g) (NaN if off) */
+    double lin_slope;      /* slope of relative contribution on relative fitness */
+    double lin_frac;       /* fraction of generation g-K with descendants at g */
+    double adj_ratio;      /* mean |W| between neighbouring genes / mean |W| over all pairs i != j */
+    uint32_t target;       /* current optimum */
 } gen_stats;
+
+/* Pedigree record of the last K+1 generations, for -lineage. */
+typedef struct {
+    int K, cap;
+    long filled;           /* generations recorded so far */
+    int *N;                /* [K+1] */
+    int *p1, *p2;          /* [(K+1) * cap] parent indices into the previous generation */
+    double *fit;           /* [(K+1) * cap] */
+    double *c, *c2;        /* work arrays [cap] */
+} pedigree;
 
 /* parents: the generation the individuals of pop were drawn from (NULL at
  * generation 0); the parent-offspring columns are NaN without it. */
 void compute_stats(const population *pop, const population *parents, const params *P, long gen,
                    gsl_rng *rob_rng, gsl_rng *neigh_rng, const double *lut, gen_stats *st);
+int  pedigree_init(pedigree *pd, int K, int cap);
+void pedigree_free(pedigree *pd);
+void pedigree_record(pedigree *pd, const population *pop);
+/* Contributions of the generation recorded K generations ago to the latest
+ * one: every individual of the latest generation counts 1, and each
+ * contribution is passed to the parent (clonal) or split 1/2-1/2 between the
+ * two parents (recombinant). Fills lin_* (NaN until K+1 generations exist). */
+void pedigree_stats(pedigree *pd, gen_stats *st);
 /* Runs the simulation. Output files may be NULL. Returns the last generation
  * simulated, or -1 on error. */
 long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, size_t errlen);
