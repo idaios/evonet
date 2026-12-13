@@ -89,6 +89,7 @@ typedef struct {
     long freq;             /* stats every freq generations */
     long dump_freq;        /* population dump every dump_freq generations (0 = never) */
     int rob_mutations;     /* robustness test: mutations per probe (0 = off) */
+    int neigh_sample;      /* individuals whose full 1-mutant neighbourhood is scored (0 = off) */
     char out_prefix[1024];
     int verbose;
 
@@ -127,6 +128,11 @@ int  find_attractor(int W[MAX_GENES][MAX_GENES], int n, uint32_t init, uint32_t 
 void fitness_table(const params *P, double *lut);   /* lut[0..key_genes] */
 int  phenotype_distance(uint32_t pheno, const params *P);
 void evaluate(indiv *x, const params *P, const double *lut);
+/* Scores every single-bit mutant of x, weighting each by its probability under
+ * the mutation model, and returns the probability that a random mutation is
+ * beneficial / neutral / deleterious (fitness higher / equal / lower). */
+void neighbourhood(const indiv *x, const params *P, const double *lut,
+                   double *better, double *neutral, double *worse);
 
 /* ---- population.c ---- */
 uint32_t region_mask(int bits);
@@ -149,10 +155,17 @@ typedef struct {
     double mean_open_nonkey;
     double rob_same_pheno; /* fraction of mutants with unchanged attractor (NaN if off) */
     double rob_mean_fit_ratio;
+    double neigh_better, neigh_neutral, neigh_worse;  /* NaN if off */
+    double frac_recomb;    /* fraction of offspring with two parents */
+    double po_slope;       /* regression of offspring on (mid)parent fitness, all offspring */
+    double po_slope_recomb;/* the same, recombinant offspring only (NaN if none) */
+    double recomb_fit_ratio; /* mean offspring / mid-parent fitness, recombinants */
 } gen_stats;
 
-void compute_stats(const population *pop, const params *P, long gen, gsl_rng *rob_rng,
-                   const double *lut, gen_stats *st);
+/* parents: the generation the individuals of pop were drawn from (NULL at
+ * generation 0); the parent-offspring columns are NaN without it. */
+void compute_stats(const population *pop, const population *parents, const params *P, long gen,
+                   gsl_rng *rob_rng, gsl_rng *neigh_rng, const double *lut, gen_stats *st);
 /* Runs the simulation. Output files may be NULL. Returns the last generation
  * simulated, or -1 on error. */
 long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, size_t errlen);

@@ -81,6 +81,8 @@ void print_usage(FILE *f)
 "  -freq INT              write statistics every INT generations (default 10)\n"
 "  -dump_freq INT         write the whole population every INT generations (default never)\n"
 "  -rob K                 robustness probe with K mutations per individual at each stats line\n"
+"  -neigh K               score the whole single-mutant neighbourhood of K random individuals\n"
+"                         (K >= N: everyone) at each stats line\n"
 "  -out PREFIX            output prefix (default 'evonet'): PREFIX.stats.tsv, PREFIX.pop.tsv,\n"
 "                         PREFIX.info.txt\n"
 "  -seed INT              random seed (default from time and pid; always recorded)\n"
@@ -194,6 +196,7 @@ int params_parse(params *P, int argc, char **argv, char *err, size_t errlen)
         else if (!strcmp(a, "-freq"))        { if (to_long(v, &l) || l < 1) BAD(a, v); P->freq = l; }
         else if (!strcmp(a, "-dump_freq"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->dump_freq = l; }
         else if (!strcmp(a, "-rob"))         { if (to_long(v, &l) || l < 0) BAD(a, v); P->rob_mutations = (int)l; }
+        else if (!strcmp(a, "-neigh"))       { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh_sample = (int)l; }
         else if (!strcmp(a, "-seed"))        { if (to_long(v, &l) || l < 0) BAD(a, v); P->seed = (unsigned long)l; }
         /* real options */
         else if (!strcmp(a, "-mu"))             { if (to_double(v, &d)) BAD(a, v); P->mu = d; }
@@ -312,6 +315,6 @@ void params_write(const params *P, FILE *f)
     fprintf(f, "init\t%s\ninit_range\t%u\t%u\n", init, P->init_min, P->init_max);
     if (P->init == INIT_FILE) fprintf(f, "init_file\t%s\n", P->init_file);
     if (P->model == MODEL_DIRECT) fprintf(f, "init_pheno\t%s\n", ip);
-    fprintf(f, "target_fitness\t%g\nextra_gens\t%ld\nfreq\t%ld\ndump_freq\t%ld\nrob\t%d\n",
-            P->target_fitness, P->extra_gens, P->freq, P->dump_freq, P->rob_mutations);
+    fprintf(f, "target_fitness\t%g\nextra_gens\t%ld\nfreq\t%ld\ndump_freq\t%ld\nrob\t%d\nneigh\t%d\n",
+            P->target_fitness, P->extra_gens, P->freq, P->dump_freq, P->rob_mutations, P->neigh_sample);
 }

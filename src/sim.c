@@ -4,8 +4,43 @@
 #include <gsl/gsl_rng.h>
 #include "evonet.h"
 
-void compute_stats(const population *pop, const params *P, long gen, gsl_rng *rob_rng,
-                   const double *lut, gen_stats *st)
+/* Least-squares slope of y on x; NaN if x has no variance. */
+static double slope(double sx, double sy, double sxx, double sxy, long n)
+{
+    if (n < 2) return NAN;
+    double vx = sxx / n - (sx / n) * (sx / n);
+    if (!(vx > 1e-15)) return NAN;
+    return (sxy / n - (sx / n) * (sy / n)) / vx;
+}
+
+static void parent_offspring(const population *pop, const population *parents, gen_stats *st)
+{
+    st->frac_recomb = st->po_slope = st->po_slope_recomb = st->recomb_fit_ratio = NAN;
+    if (!parents) return;
+    double a[4] = {0}, r[4] = {0}, ratio = 0.0;   /* sx, sy, sxx, sxy */
+    long na = 0, nr = 0, nratio = 0;
+    for (int i = 0; i < pop->N; ++i) {
+        const indiv *c = &pop->ind[i];
+        if (c->parent1 < 0) continue;
+        double x = parents->ind[c->parent1].fitness;
+        if (c->parent2 >= 0)
+            x = 0.5 * (x + parents->ind[c->parent2].fitness);
+        double y = c->fitness;
+        a[0] += x; a[1] += y; a[2] += x * x; a[3] += x * y; ++na;
+        if (c->parent2 >= 0) {
+            r[0] += x; r[1] += y; r[2] += x * x; r[3] += x * y; ++nr;
+            if (x > 0) { ratio += y / x; ++nratio; }
+        }
+    }
+    if (na == 0) return;
+    st->frac_recomb = (double)nr / na;
+    st->po_slope = slope(a[0], a[1], a[2], a[3], na);
+    st->po_slope_recomb = slope(r[0], r[1], r[2], r[3], nr);
+    st->recomb_fit_ratio = nratio ? ratio / nratio : NAN;
+}
+
+void compute_stats(const population *pop, const population *parents, const params *P, long gen,
+                   gsl_rng *rob_rng, gsl_rng *neigh_rng, const double *lut, gen_stats *st)
 {
     uint32_t nmask = region_mask(P->n);
     uint32_t kmask = region_mask(P->key_genes);
@@ -55,13 +90,33 @@ void compute_stats(const population *pop, const params *P, long gen, gsl_rng *ro
         st->rob_same_pheno = (double)same / pop->N;
         st->rob_mean_fit_ratio = n_ratio ? ratio / n_ratio : NAN;
     }
+
+    st->neigh_better = st->neigh_neutral = st->neigh_worse = NAN;
+    if (P->neigh_sample > 0 && neigh_rng) {
+        /* all individuals if the sample is at least N, otherwise a random
+         * sample with replacement (separate RNG stream) */
+        int k = P->neigh_sample >= pop->N ? pop->N : P->neigh_sample;
+        double b = 0, nt = 0, w = 0;
+        for (int j = 0; j < k; ++j) {
+            int i = (k == pop->N) ? j : (int)gsl_rng_uniform_int(neigh_rng, pop->N);
+            double bb, nn, ww;
+            neighbourhood(&pop->ind[i], P, lut, &bb, &nn, &ww);
+            b += bb; nt += nn; w += ww;
+        }
+        st->neigh_better = b / k;
+        st->neigh_neutral = nt / k;
+        st->neigh_worse = w / k;
+    }
+
+    parent_offspring(pop, parents, st);
 }
 
 static void write_stats_header(FILE *f)
 {
     fprintf(f, "generation\tN\tselection\tmean_fitness\tsd_fitness\tmax_fitness\tfrac_optimal\t"
                "mean_distance\tn_genotypes\tfrac_cyclic\tmean_open_nonkey\t"
-               "rob_same_phenotype\trob_fitness_ratio\n");
+               "rob_same_phenotype\trob_fitness_ratio\tneigh_better\tneigh_neutral\tneigh_worse\t"
+               "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\n");
 }
 
 static void write_stats(FILE *f, const gen_stats *st, int selection)
@@ -69,8 +124,15 @@ static void write_stats(FILE *f, const gen_stats *st, int selection)
     fprintf(f, "%ld\t%d\t%d\t%.6f\t%.6f\t%.6f\t%.6f\t%.4f\t%d\t%.6f\t%.4f\t",
             st->gen, st->N, selection, st->mean_fit, st->sd_fit, st->max_fit, st->frac_opt,
             st->mean_dist, st->n_genotypes, st->frac_cyclic, st->mean_open_nonkey);
-    if (isnan(st->rob_same_pheno)) fprintf(f, "NA\tNA\n");
-    else fprintf(f, "%.6f\t%.6f\n", st->rob_same_pheno, st->rob_mean_fit_ratio);
+    double rest[] = {st->rob_same_pheno, st->rob_mean_fit_ratio, st->neigh_better, st->neigh_neutral,
+                     st->neigh_worse, st->frac_recomb, st->po_slope, st->po_slope_recomb,
+                     st->recomb_fit_ratio};
+    int nrest = (int)(sizeof rest / sizeof rest[0]);
+    for (int i = 0; i < nrest; ++i) {
+        if (isnan(rest[i])) fprintf(f, "NA");
+        else fprintf(f, "%.6f", rest[i]);
+        fputc(i == nrest - 1 ? '\n' : '\t', f);
+    }
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf)
@@ -124,8 +186,10 @@ long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, 
 {
     gsl_rng *r = gsl_rng_alloc(gsl_rng_mt19937);
     gsl_rng *rob = gsl_rng_alloc(gsl_rng_mt19937);
+    gsl_rng *neigh = gsl_rng_alloc(gsl_rng_mt19937);
     gsl_rng_set(r, P->seed);
     gsl_rng_set(rob, P->seed ^ 0x9E3779B97F4A7C15ul);
+    gsl_rng_set(neigh, P->seed ^ 0xC2B2AE3D27D4EB4Ful);
 
     double lut[MAX_GENES + 1];
     fitness_table(P, lut);
@@ -166,7 +230,7 @@ long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, 
             last_line = 1;
 
         if (stats_out && (gen % P->freq == 0 || last_line)) {
-            compute_stats(cur, P, gen, rob, lut, &st);
+            compute_stats(cur, gen > 0 ? nxt : NULL, P, gen, rob, neigh, lut, &st);
             write_stats(stats_out, &st, selection);
         }
         if (pop_out && P->dump_freq > 0 && (gen % P->dump_freq == 0 || last_line))
@@ -194,5 +258,6 @@ done:
     free(cum);
     gsl_rng_free(r);
     gsl_rng_free(rob);
+    gsl_rng_free(neigh);
     return last;
 }

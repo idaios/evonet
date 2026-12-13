@@ -90,12 +90,27 @@ Run `./evonet -h` for all options. Bit strings (`-target`, `-init_state`,
 
 `stats.tsv` columns: `generation, N, selection, mean_fitness, sd_fitness, max_fitness,
 frac_optimal, mean_distance, n_genotypes, frac_cyclic, mean_open_nonkey,
-rob_same_phenotype, rob_fitness_ratio`.
+rob_same_phenotype, rob_fitness_ratio, neigh_better, neigh_neutral, neigh_worse,
+frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio`. Columns that
+don't apply are `NA`.
 
 - `mean_open_nonkey` counts genes outside the key set that are on.
 - The two robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
-  unchanged, and the mean mutant/parent fitness ratio. Probes use a separate random stream,
-  so switching them on does not change the evolutionary trajectory.
+  unchanged, and the mean mutant/parent fitness ratio.
+- The three `neigh_*` columns (`-neigh K`) describe the single-mutant neighbourhood of K
+  random individuals (everyone if K ≥ N). Every possible single-bit mutant is developed and
+  weighted by its probability under the mutation model. The columns give the probability
+  that a random mutation is beneficial, neutral or deleterious.
+- The parent–offspring columns measure how well fitness is transmitted:
+  - `frac_recombinant`: the fraction of offspring with two parents;
+  - `po_slope`: the least-squares slope of offspring fitness on parent fitness (mid-parent
+    for recombinants), over all offspring;
+  - `po_slope_recombinant`: the same slope for recombinant offspring only;
+  - `recomb_fitness_ratio`: mean offspring/mid-parent fitness among recombinants.
+
+  The slopes are `NA` when parents show no fitness variance.
+- Robustness and neighbourhood probes use their own random streams, so switching them on
+  does not change the evolutionary trajectory.
 
 Runs are exactly reproducible from the seed in `info.txt`.
 

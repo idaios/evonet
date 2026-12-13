@@ -115,3 +115,43 @@ void evaluate(indiv *x, const params *P, const double *lut)
     x->dist = worst_d;
     x->fitness = (P->cycle_fit == CYCLE_MEAN) ? sum_fit / period : lut[worst_d];
 }
+
+static void classify(double f0, double f, double w, double *better, double *neutral, double *worse)
+{
+    double tol = 1e-12 * (f0 > 0 ? f0 : 1.0);
+    if (f > f0 + tol)      *better += w;
+    else if (f < f0 - tol) *worse += w;
+    else                   *neutral += w;
+}
+
+void neighbourhood(const indiv *x, const params *P, const double *lut,
+                   double *better, double *neutral, double *worse)
+{
+    *better = *neutral = *worse = 0.0;
+    indiv m;
+
+    if (P->model == MODEL_DIRECT) {
+        for (int i = 0; i < P->n; ++i) {
+            m = *x;
+            m.pheno ^= 1u << i;
+            evaluate(&m, P, lut);
+            classify(x->fitness, m.fitness, 1.0 / P->n, better, neutral, worse);
+        }
+        return;
+    }
+
+    /* mutate() picks gene and region uniformly, then the control bit with
+     * probability p_ctrl or one of the bits-1 binding bits uniformly */
+    double w_site = 1.0 / (2.0 * P->n);
+    for (int i = 0; i < P->n; ++i)
+        for (int which = 0; which < 2; ++which)
+            for (int bit = 0; bit < P->bits; ++bit) {
+                double w = w_site * (bit == 0 ? P->p_ctrl : (1.0 - P->p_ctrl) / (P->bits - 1));
+                if (w == 0.0) continue;
+                m = *x;
+                if (which == 0) m.r1[i] ^= 1u << bit;
+                else            m.r2[i] ^= 1u << bit;
+                evaluate(&m, P, lut);
+                classify(x->fitness, m.fitness, w, better, neutral, worse);
+            }
+}

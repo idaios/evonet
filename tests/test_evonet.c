@@ -384,6 +384,100 @@ static void test_direct_reaches_target(void)
     CHECK(last > 0 && last < 5000, "direct model reaches target fitness (stopped at %ld)", last);
 }
 
+
+static void test_neighbourhood(void)
+{
+    double lut[MAX_GENES + 1], b, nt, w;
+
+    /* direct model, 10 genes: d mismatches -> d/n beneficial, rest deleterious */
+    params D = base_params(10);
+    D.model = MODEL_DIRECT;
+    fitness_table(&D, lut);
+    indiv x;
+    memset(&x, 0, sizeof x);
+    x.pheno = 0x3FFu & ~0x7u;            /* 3 genes wrong */
+    evaluate(&x, &D, lut);
+    neighbourhood(&x, &D, lut, &b, &nt, &w);
+    CHECK(fabs(b - 0.3) < 1e-12 && fabs(w - 0.7) < 1e-12 && nt == 0.0, "direct: 3/10 beneficial (%g %g %g)", b, nt, w);
+
+    /* non-key genes are neutral */
+    D.key_genes = 4;
+    fitness_table(&D, lut);
+    x.pheno = 0xFu;                      /* key genes all right */
+    evaluate(&x, &D, lut);
+    neighbourhood(&x, &D, lut, &b, &nt, &w);
+    CHECK(fabs(nt - 0.6) < 1e-12 && fabs(w - 0.4) < 1e-12 && b == 0.0, "direct: 6 non-key genes neutral");
+
+    /* GRN: probabilities sum to one; an empty network has only neutral and
+     * control-bit-dependent mutants */
+    params G = base_params(6);
+    G.p_ctrl = 0.1;
+    fitness_table(&G, lut);
+    gsl_rng *r = rng(21);
+    for (int t = 0; t < 200; ++t) {
+        indiv y;
+        memset(&y, 0, sizeof y);
+        for (int i = 0; i < G.n; ++i) {
+            y.r1[i] = (uint32_t)gsl_rng_uniform_int(r, region_mask(G.bits) + 1u);
+            y.r2[i] = (uint32_t)gsl_rng_uniform_int(r, region_mask(G.bits) + 1u);
+        }
+        evaluate(&y, &G, lut);
+        neighbourhood(&y, &G, lut, &b, &nt, &w);
+        CHECK(fabs(b + nt + w - 1.0) < 1e-9, "GRN neighbourhood probabilities sum to 1 (%g)", b + nt + w);
+    }
+    gsl_rng_free(r);
+    indiv e;
+    memset(&e, 0, sizeof e);             /* all regions 0: nothing can switch a gene on */
+    evaluate(&e, &G, lut);
+    neighbourhood(&e, &G, lut, &b, &nt, &w);
+    CHECK(fabs(nt - 1.0) < 1e-12, "empty network: every single mutant is neutral (%g)", nt);
+}
+
+/* parses column `col` (0-based) of every data line of a stats table */
+static int column(char *tsv, int col, double *out, int max)
+{
+    int k = 0;
+    char *save, *line = strtok_r(tsv, "\n", &save);
+    line = strtok_r(NULL, "\n", &save);          /* header */
+    while (line && k < max) {
+        char *s2, *f = strtok_r(line, "\t", &s2);
+        for (int c = 0; c < col && f; ++c) f = strtok_r(NULL, "\t", &s2);
+        out[k++] = (f && strcmp(f, "NA")) ? atof(f) : NAN;
+        line = strtok_r(NULL, "\n", &save);
+    }
+    return k;
+}
+
+static void test_parent_offspring(void)
+{
+    /* no mutation, no recombination: offspring fitness == parent fitness,
+     * so the regression slope is exactly 1 */
+    params P = base_params(8);
+    P.N = 300; P.generations = 5; P.freq = 1; P.mu = 0.0; P.seed = 8;
+    P.init_max = 63;                     /* sparse random networks, variable fitness */
+    char *s = run_to_string(&P);
+    double v[16];
+    char *copy = strdup(s);
+    int k = column(copy, 17, v, 16);     /* po_slope */
+    CHECK(k == 6 && isnan(v[0]), "po_slope is NA at generation 0");
+    for (int i = 1; i < k; ++i) CHECK(fabs(v[i] - 1.0) < 1e-9, "clonal slope = 1 (gen %d: %g)", i, v[i]);
+    free(copy);
+    copy = strdup(s);
+    column(copy, 16, v, 16);             /* frac_recombinant */
+    for (int i = 1; i < k; ++i) CHECK(v[i] == 0.0, "no recombinants without -recomb");
+    free(copy);
+    free(s);
+
+    /* with recombination: recombinant fraction ~ recomb rate */
+    P.recomb = 0.5; P.generations = 3; P.N = 4000;
+    s = run_to_string(&P);
+    copy = strdup(s);
+    k = column(copy, 16, v, 16);
+    for (int i = 1; i < k; ++i) CHECK(fabs(v[i] - 0.5) < 0.04, "recombinant fraction ~0.5 (%g)", v[i]);
+    free(copy);
+    free(s);
+}
+
 int main(void)
 {
     test_interaction();
@@ -396,6 +490,8 @@ int main(void)
     test_reproducibility();
     test_population_events();
     test_direct_reaches_target();
+    test_neighbourhood();
+    test_parent_offspring();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
