@@ -500,6 +500,47 @@ static void test_parent_offspring(void)
     free(s);
 }
 
+static void test_neighbourhood2(void)
+{
+    /* direct model: a mutation flips one of n genes uniformly, so the
+     * double-mutant probabilities are exact sums over the n*n ordered pairs */
+    double lut[MAX_GENES + 1];
+    gsl_rng *r = rng(17);
+    params D = base_params(8);
+    D.model = MODEL_DIRECT;
+    D.key_genes = 5;
+    fitness_table(&D, lut);
+    uint32_t starts[] = {0x0u, 0x5u, D.target ^ 0x3u, D.target ^ 0x81u};
+    for (int s = 0; s < 4; ++s) {
+        indiv x;
+        memset(&x, 0, sizeof x);
+        x.pheno = starts[s];
+        evaluate(&x, &D, lut);
+        double eb = 0, es = 0;
+        for (int i = 0; i < D.n; ++i)
+            for (int j = 0; j < D.n; ++j) {
+                indiv a = x, b;
+                a.pheno ^= 1u << i;
+                evaluate(&a, &D, lut);
+                b = a;
+                b.pheno ^= 1u << j;
+                evaluate(&b, &D, lut);
+                if (b.fitness > x.fitness * (1 + 1e-12)) {
+                    eb += 1.0 / (D.n * D.n);
+                    if (fabs(a.fitness - x.fitness) <= 1e-12 * x.fitness) es += 1.0 / (D.n * D.n);
+                }
+            }
+        double ob, os;
+        long M = 400000;
+        neighbourhood2(&x, &D, lut, M, r, &ob, &os);
+        double se = sqrt(0.25 / M);
+        CHECK(fabs(ob - eb) < 5 * se, "neigh2_better %g vs exact %g (start %d)", ob, eb, s);
+        CHECK(fabs(os - es) < 5 * se, "neigh2_staged %g vs exact %g (start %d)", os, es, s);
+        CHECK(os <= ob, "staged routes are a subset of better double mutants");
+    }
+    gsl_rng_free(r);
+}
+
 static void test_neutral_walk(void)
 {
     double lut[MAX_GENES + 1];
@@ -693,6 +734,7 @@ int main(void)
     test_neighbourhood();
     test_parent_offspring();
     test_neutral_walk();
+    test_neighbourhood2();
     test_shift_target();
     test_adjacency_ratio();
     test_pedigree();

@@ -89,6 +89,8 @@ void print_usage(FILE *f)
 "                         (K >= N: everyone) at each stats line\n"
 "  -null_walk L           with -neigh: also score each sampled genotype after a neutral\n"
 "                         walk of L proposals (null for genotypes of the same fitness)\n"
+"  -neigh2 M              with -neigh: also score M random double mutants of each sampled\n"
+"                         genotype (and of its -null_walk end point): neigh2_* columns\n"
 "  -lineage K             pedigree contributions of generation g-K to generation g,\n"
 "                         against their fitness (lineage_* columns)\n"
 "  -out PREFIX            output prefix (default 'evonet'): PREFIX.stats.tsv, PREFIX.pop.tsv,\n"
@@ -214,6 +216,7 @@ int params_parse(params *P, int argc, char **argv, char *err, size_t errlen)
         else if (!strcmp(a, "-dump_freq"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->dump_freq = l; }
         else if (!strcmp(a, "-rob"))         { if (to_long(v, &l) || l < 0) BAD(a, v); P->rob_mutations = (int)l; }
         else if (!strcmp(a, "-neigh"))       { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh_sample = (int)l; }
+        else if (!strcmp(a, "-neigh2"))      { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh2 = l; }
         else if (!strcmp(a, "-null_walk"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->null_walk = l; }
         else if (!strcmp(a, "-lineage"))     { if (to_long(v, &l) || l < 0 || l > 100000) BAD(a, v); P->lineage = (int)l; }
         else if (!strcmp(a, "-shift_start")) { if (to_long(v, &l) || l < 1) BAD(a, v); P->shift_start = l; }
@@ -297,6 +300,7 @@ int params_validate(params *P, char *err, size_t errlen)
     }
 
     if (P->null_walk > 0 && P->neigh_sample == 0) FAIL("-null_walk needs -neigh");
+    if (P->neigh2 > 0 && P->neigh_sample == 0) FAIL("-neigh2 needs -neigh");
     if (P->shift_every > 0) {
         if (P->shift_genes > P->key_genes) FAIL("-shift K must be <= key_genes = %d", P->key_genes);
         if (P->shift_start < 0) P->shift_start = P->shift_every;
@@ -345,6 +349,7 @@ void params_write(const params *P, FILE *f)
     if (P->model == MODEL_DIRECT) fprintf(f, "init_pheno\t%s\n", ip);
     fprintf(f, "target_fitness\t%g\nextra_gens\t%ld\nfreq\t%ld\ndump_freq\t%ld\nrob\t%d\nneigh\t%d\n",
             P->target_fitness, P->extra_gens, P->freq, P->dump_freq, P->rob_mutations, P->neigh_sample);
+    fprintf(f, "neigh2\t%ld\n", P->neigh2);
     fprintf(f, "null_walk\t%ld\nlineage\t%d\nshift\t%ld\t%d\nshift_start\t%ld\n", P->null_walk,
             P->lineage, P->shift_every, P->shift_genes, P->shift_start);
 }

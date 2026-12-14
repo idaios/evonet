@@ -98,7 +98,8 @@ frac_optimal, mean_distance, n_genotypes, frac_cyclic, mean_open_nonkey,
 rob_same_phenotype, rob_fitness_ratio, neigh_better, neigh_neutral, neigh_worse,
 frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio,
 neigh_mean_fitness, null_better, null_neutral, null_worse, null_mean_fitness, lineage_cor,
-lineage_slope, lineage_frac, adj_ratio, po_slope_clonal, sel_diff, trans_loss, target`. Columns that don't apply are `NA`.
+lineage_slope, lineage_frac, adj_ratio, po_slope_clonal, sel_diff, trans_loss, neigh2_better, neigh2_staged, null2_better,
+null2_staged, target`. Columns that don't apply are `NA`.
 
 - `mean_open_nonkey` counts genes outside the key set that are on.
 - The two robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
@@ -115,6 +116,11 @@ lineage_slope, lineage_frac, adj_ratio, po_slope_clonal, sel_diff, trans_loss, t
   proposal is symmetric, so for large L the null samples genotypes of the same fitness
   (in the same connected neutral set) uniformly. Population minus null tells whether
   evolution has placed the population in better-than-random neighbourhoods.
+- `neigh2_*` / `null2_*` (`-neigh2 M`, needs `-neigh`): M random double mutants (two
+  successive random mutations) of each sampled genotype, and of its null-walk end point.
+  `neigh2_better` is the fraction fitter than the genotype; `neigh2_staged` the fraction
+  whose first mutation is neutral and whose double mutant is fitter, i.e. routes upward
+  that drift can open. Monte Carlo, so the standard error is about sqrt(p/M) per genotype.
 - The parent–offspring columns measure how well fitness is transmitted:
   - `frac_recombinant`: the fraction of offspring with two parents;
   - `po_slope`: the least-squares slope of offspring fitness on parent fitness (mid-parent

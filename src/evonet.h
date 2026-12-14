@@ -91,6 +91,7 @@ typedef struct {
     int rob_mutations;     /* robustness test: mutations per probe (0 = off) */
     int neigh_sample;      /* individuals whose full 1-mutant neighbourhood is scored (0 = off) */
     long null_walk;        /* neutral-walk length for the neighbourhood null (0 = off) */
+    long neigh2;           /* random double mutants scored per -neigh genotype (0 = off) */
     int lineage;           /* K: report contributions of generation g-K to g (0 = off) */
 
     /* changing environment: from shift_start on, every shift_every generations,
@@ -148,6 +149,12 @@ void neighbourhood(const indiv *x, const params *P, const double *lut,
  * mutants with the same fitness as x. The proposal is symmetric, so the walk
  * samples the neutral set of x (its connected part) uniformly in the limit. */
 void neutral_walk(indiv *x, const params *P, const double *lut, long steps, gsl_rng *r);
+/* Two-step neighbourhood by Monte Carlo: `samples` double mutants, each two
+ * successive single mutations under the mutation model. *better: fraction
+ * fitter than x; *staged: fraction whose first mutation is neutral and whose
+ * double mutant is fitter (a route reachable by drift, then selection). */
+void neighbourhood2(const indiv *x, const params *P, const double *lut, long samples,
+                    gsl_rng *r, double *better, double *staged);
 /* Flips k distinct genes of the target among genes 0..key_genes-1. */
 void shift_target(params *P, int k, gsl_rng *r);
 /* Mean |W| between neighbouring genes divided by mean |W| over all i != j
@@ -191,6 +198,9 @@ typedef struct {
     double lin_slope;      /* slope of relative contribution on relative fitness */
     double lin_frac;       /* fraction of generation g-K with descendants at g */
     double adj_ratio;      /* mean |W| between neighbouring genes / mean |W| over all pairs i != j */
+    double neigh2_better;  /* P(random double mutant fitter than x) (NaN if off) */
+    double neigh2_staged;  /* P(first mutation neutral and the double mutant fitter) */
+    double null2_better, null2_staged; /* the same after the neutral walk */
     uint32_t target;       /* current optimum */
 } gen_stats;
 

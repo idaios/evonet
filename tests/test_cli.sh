@@ -29,6 +29,8 @@ bad "$BIN" -init_file does_not_exist.txt
 bad "$BIN" -model direct -init_file x.txt
 bad "$BIN" -init_pheno 0000000000
 bad "$BIN" -null_walk 100
+bad "$BIN" -neigh2 100
+bad "$BIN" -neigh 5 -neigh2 -1
 bad "$BIN" -shift 10 11
 bad "$BIN" -shift 0 1
 bad "$BIN" -shift_start 5

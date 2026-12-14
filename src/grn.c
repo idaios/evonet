@@ -181,6 +181,28 @@ void neutral_walk(indiv *x, const params *P, const double *lut, long steps, gsl_
     }
 }
 
+void neighbourhood2(const indiv *x, const params *P, const double *lut, long samples,
+                    gsl_rng *r, double *better, double *staged)
+{
+    long nb = 0, ns = 0;
+    double tol = 1e-12 * (x->fitness > 0 ? x->fitness : 1.0);
+    indiv m;
+    for (long t = 0; t < samples; ++t) {
+        m = *x;
+        mutate(&m, P, r, 1);
+        evaluate(&m, P, lut);
+        int first_neutral = same_fitness(x->fitness, m.fitness);
+        mutate(&m, P, r, 1);
+        evaluate(&m, P, lut);
+        if (m.fitness > x->fitness + tol) {
+            ++nb;
+            if (first_neutral) ++ns;
+        }
+    }
+    *better = samples ? (double)nb / samples : NAN;
+    *staged = samples ? (double)ns / samples : NAN;
+}
+
 void shift_target(params *P, int k, gsl_rng *r)
 {
     int genes[MAX_GENES];

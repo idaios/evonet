@@ -140,7 +140,167 @@ error by ≈2 (error $\propto u$) and the order-1 error by ≈3.7 (→4, error $
 Within $S$, the equilibrium weight correlates with $q(g)$ (0.38–0.64). The mean $q$ is
 0.796 in the population versus 0.767 under the uniform null ($u = 0.05$).
 
-### 2.3 Predictions for idea 1
+### 2.3 While adapting: populations sit where the exits are fewest
+
+Results 1a and 1b are about equilibrium. When a fitter genotype is reachable from the
+plateau $S$, there is no equilibrium on $S$: populations leave it. The populations still
+on $S$ at a given time are therefore a *selected* subset: the ones that have not found an
+exit.
+
+**Result 1c [derived; checked].** In the monomorphic regime, let $b(g)$ be the
+(mutation-weighted) number of beneficial neighbours of $g \in S$, and $\kappa = N\pi_\text{fix}(s)$
+the fixation probability of a beneficial mutant relative to a neutral one ($\approx 2Ns$).
+Conditioned on not having left $S$, the population converges to the quasi-stationary
+distribution $\nu$, the Perron vector of the symmetric sub-generator
+
+$$
+Q \;=\; A_S \;-\; \kappa\,\tfrac{u}{L}\,\text{diag}(b),
+$$
+
+where $A_S$ is the generator of the neutral walk on $S$ (rate $u/L$ per neutral neighbour). Then
+
+$$
+E_\nu[b] \;=\; \frac{-\lambda_\text{max}(Q)}{\kappa u/L} \;\le\; \bar b_S \;=\; \frac{1}{|S|}\sum_{g\in S} b(g),
+$$
+
+with equality only if $b$ is constant on $S$. The rate of escape from the plateau is
+$\kappa (u/L) E_\nu[b]$, lower than the rate $\kappa (u/L)\bar b_S$ that the uniform
+(neutral-walk) null would predict.
+
+*Proof.* $A_S$ is symmetric with zero row and column sums, so $Q$ is symmetric and its Perron
+vector $\nu \ge 0$ is both its left and right eigenvector. Multiplying $Q\nu = \lambda\nu$ by
+$\mathbf 1^\top$ and using $\mathbf 1^\top A_S = 0$ gives $-\kappa (u/L)\, b^\top \nu = \lambda\, \mathbf 1^\top \nu$,
+i.e. $E_\nu[b] = -\lambda/(\kappa u/L)$. By the Rayleigh principle
+$\lambda = \max_v v^\top Q v / v^\top v \ge \mathbf 1^\top Q \mathbf 1/|S| = -\kappa (u/L)\bar b_S$. $\square$
+
+*How strong.* The bias is set by $\kappa$ against the mixing rate of the neutral walk. With
+$Ns \gg 1$, $\kappa$ is large, and $\nu$ concentrates on the part of $S$ without exits.
+The neutral-walk null has no such conditioning, so **population − null in $P(\text{better})$
+is negative while a population is adapting**, whatever the neighbourhood structure.
+
+*Check* (`theory/check_qsd.py`). Random three-level landscape on $\{0,1\}^{12}$, $|S| \approx
+2800$, $N = 1000$, $s = 0.05$ ($\kappa = 95$). The identity $E_\nu[b] = -\lambda/(\kappa u/L)$
+holds to all printed digits. In Gillespie simulations, the populations still on $S$ at time
+$3/|\lambda|$ (about 5% of them, as predicted) have mean $b$ = 0.001–0.004, against 0.002–0.0025
+under $\nu$ and 0.036–0.048 under the uniform null: a 15–20-fold depletion of exits.
+
+*Consequence for idea 1.* Two opposite forces act on where a population sits on a neutral set:
+
+* **deleterious neighbours** remove offspring, which pushes the population toward robust
+  genotypes (Result 1b; needs $NU \gg 1$ or recombination, see 2.4);
+* **beneficial neighbours** remove whole populations from the plateau once used, which
+  leaves the survivors in exit-poor regions (Result 1c; any $NU$).
+
+So "better neighbourhoods" in the sense of more robust are selected. Neighbourhoods with
+more routes upward are not, under a fixed environment: the routes are used, not
+accumulated. That sense of idea 1 can only hold with *changing* environments, where the
+routes upward are created by the shift rather than found by the population (P1.3, tested
+in 2.4).
+
+### 2.4 Grid results (`experiments/run_grid.py`, 36 conditions × 20 runs)
+
+$n = 10$ genes, 10 bits, $s = 5$, $p = 1$, 5000 generations, burn-in 1000, null walk 10 000
+proposals. Population − null, mean over runs (95% CI):
+
+* **Constant environment, no recombination.** Mean mutant fitness: +0.0001 (−0.008, +0.008)
+  at $N\mu = 0.5$; +0.005 / +0.006 at $N\mu = 5$ (CIs touch 0); +0.014 to +0.015 at $N\mu \ge 50$.
+  **P1.1 confirmed**: Result 1a below $N\mu \approx 1$, Result 1b above.
+* **Constant environment, recombination (crossover or free, $r = 0.5$).** +0.010 to +0.017 in
+  all six $N\mu$ conditions, including $N\mu = 0.5$. The difference is almost all
+  fewer deleterious neighbours (`neigh_worse` −0.02 to −0.04). Not covered by 1a/1b, which
+  assume clonal reproduction, but expected: Azevedo et al. (2006) showed in a Wagner-type
+  network model that recombination imposes selection for genetic robustness (recombinants
+  are "mutants" of their parents, and survive only if both parents' networks tolerate the
+  exchange). Our result is the neighbourhood-level version of theirs. A theory for it would
+  extend 1b with a recombination operator in place of $K$ (open; see 3.3).
+* **Shifting environment (2 of 6 key genes flipped every 250 generations).**
+  $P(\text{better})$: population − null is −0.005 to −0.022 for $\mu \le 0.05$ at every time
+  since the shift: **Result 1c**. At $\mu = 0.5$ it is +0.001 to +0.008. A likely
+  contribution to the positive values is back-mutation: at high $\mu$ many sampled
+  individuals carry a recent deleterious mutation, whose reversion counts as "better".
+* **By time since the shift** (`--design phase`: 18 shifting conditions × 20 runs, stats every
+  25 generations, 1000 random double mutants per genotype; `experiments/analyze_phase.R`).
+  * For $\mu \le 0.05$, population − null is negative 25–225 generations after a shift, for
+    single mutants (−0.001 to −0.021), double mutants (−0.003 to −0.035) and "staged" routes
+    (neutral first step, fitter double mutant; −0.001 to −0.016). Two steps do not rescue
+    the "more routes upward" sense of idea 1: drift-accessible routes are depleted too.
+  * One generation after a shift, without recombination and with $N = 1000$, the sign is
+    reversed or zero (single mutants +0.005 [+0.000, +0.009] at $\mu = 0.05$; double +0.008).
+    The depletion is built *after* the shift, within 25 generations, as Result 1c predicts:
+    the conditioning on "not yet escaped" starts at the shift.
+  * At $\mu = 0.5$ the differences are positive and largest near the optimum, where the null
+    has almost no fitter neighbours. This fits back-mutation of individuals carrying a
+    recent deleterious mutation (to check: restrict to individuals at the modal fitness).
+
+### 2.4b Two equally fit places, both with only deleterious neighbours
+
+The cleanest form of idea 1: places A and B have the same fitness, no fitter neighbours,
+and only deleterious ones, mild around A ($1-s_A$) and severe around B ($1-s_B$).
+Where does the population end up?
+
+**Result 1d [derived; checked].**
+1. *Monomorphic regime:* no preference. Mild neighbours make A easier to leave, but
+   equally easier to enter (detailed balance, Result 1a).
+2. *Mutant clouds, no recombination:* each place is a quasispecies with growth rate
+   $\lambda = \rho(MW)$. For a peak with $L$ mutable sites and genome mutation rate $u$,
+   $\lambda \approx 1 - u + \frac{u^2}{L}\frac{1-s}{s}$. The load $u$ is the same for both
+   places (Haldane–Muller); only back-mutation of long-lived mild mutants differs. The two
+   places compete like genotypes with
+   $\sigma = \ln(\lambda_A/\lambda_B) \approx \frac{u^2}{L}\left[\frac{1-s_A}{s_A} - \frac{1-s_B}{s_B}\right]$,
+   so from equal frequencies $P(\text{A wins}) \approx 1/(1+e^{-N\sigma})$. Second order in $u$:
+   weak unless $u$ or $N$ is large.
+3. *With recombination:* $\lambda$ is the equilibrium mean fitness of the recursion with
+   recombination (exact over Hamming classes, because mutant positions are exchangeable).
+   Recombination changes $\sigma$ only through epistasis. When multiple mutants are bad
+   whatever the place, mild single mutants mean strong synergistic epistasis around A,
+   which recombination purges efficiently (Kondrashov 1988). Then $\sigma$ is much larger,
+   roughly first order in $u$. Without epistasis (multiplicative fitness) the deterministic
+   $\sigma$ does not depend on $r$.
+
+*Check* (`theory/toy_twoplace.c`, `theory/check_twoplace.py`; output in
+`theory/check_twoplace.out`). $L = 20$, $s_A = 0.05$, $s_B = 0.5$, double and higher
+mutants at fitness 0.05; free recombination within a place; 400 replicates per row.
+
+| $N$ | $u$ | $r$ | $\sigma$ | predicted $P(A)$ | simulated $P(A)$ (95% CI) |
+|---|---|---|---|---|---|
+| 300 | 0.01 | 0 | 9.0e-5 | 0.51 | 0.50 (0.45–0.54) |
+| 1000 | 0.01 | 0 | 9.0e-5 | 0.52 | 0.51 (0.46–0.55) |
+| 100 | 0.1 | 0 | 7.7e-3 | 0.68 | 0.63 (0.58–0.68) |
+| 300 | 0.1 | 0 | 7.7e-3 | 0.91 | 0.84 (0.80–0.87) |
+| 1000 | 0.1 | 0 | 7.7e-3 | 1.00 | 1.00 |
+| 300 | 0.01 | 0.5 | 1.7e-3 | 0.62 | 0.60 (0.55–0.65) |
+| 1000 | 0.01 | 0.5 | 1.7e-3 | 0.84 | 0.82 (0.78–0.86) |
+| 100 | 0.1 | 0.5 | 2.7e-2 | 0.94 | 0.92 (0.90–0.95) |
+| controls $s_A = s_B$ | 0.5 | 0, 0.5 | 0 | 0.50 | 0.48, 0.50 |
+
+With recombination the prediction is accurate. At $u = 0.01$ recombination makes the
+preference about 18 times stronger ($\sigma$ 1.7e-3 vs 9e-5). Without recombination the
+simulations fall somewhat short of the prediction at intermediate $N\sigma$.
+
+*Multiplicative control* (no epistasis). Deterministic $\sigma$ = 8.91e-3 ($r = 0$) and
+8.96e-3 ($r = 0.5$): unchanged, as predicted. Simulated at $N = 300$, $u = 0.1$: 0.77 without and
+0.91 with recombination, against 0.94 predicted for both. So there is a second, finite-$N$
+effect: asexual mutant clouds drift more than $N$ suggests, plausibly because only
+their unmutated core leaves long-term descendants (background selection lowers the
+effective size). Recombination removes most of it. *[Not yet derived.]*
+
+*Answer to the question.* The population ends up at the place with the milder neighbours,
+but only if it carries mutants. The preference is second order in $u$ for asexuals and much
+stronger with recombination when epistasis is synergistic, which in GRNs (where most
+double mutants of a working network fail) is the usual case (Azevedo et al. 2006).
+
+### 2.5 Predictions for idea 1
+
+*Status after the grids.* P1.1 confirmed. "Better neighbourhood" in the sense of more robust
+(milder mutant fitness distribution) holds for $NU \gg 1$ and, with recombination, at all
+$NU$ tested. In the sense of more routes to fitter genotypes it fails, and Result 1c says
+why. Result 1c gives a new, testable prediction:
+
+* **P1.4** Genotypes found in evolving (or natural) populations have *fewer* beneficial
+  single and double mutants than random genotypes of the same fitness, and they leave
+  their fitness plateau more slowly than such random genotypes would, by the factor
+  $E_\nu[b]/\bar b_S$. Data: deep mutational scans of natural versus designed or random
+  sequences of matched function (e.g. the Vaishnav et al. promoter model).
 
 * **P1.1** $\Delta q = \bar q_\text{pop} - \bar q_\text{null} \approx 0$ for $NU \ll 1$. It
   rises with $NU$ to the quasispecies value for $NU \gg 1$. *(Tested by the grid:
@@ -334,6 +494,13 @@ no recombination are built-in controls (ratio 1).
 4. Mean-field derivation of 3.3 for recombination.
 
 ## Verified references
+
+* Kondrashov AS (1988) Deleterious mutations and the evolution of sexual reproduction.
+  *Nature* 336:435–440. *[standard reference; not re-verified here]*
+
+* Quasi-stationary distributions (Result 1c): Darroch & Seneta (1965) *J Appl Probab*
+  2:88–100; review: van Doorn & Pollett (2013) *Eur J Oper Res* 230:1–14. *[standard
+  results; not re-verified here]*
 
 Checked against PubMed or publisher records (abstracts only for most):
 

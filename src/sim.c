@@ -115,6 +115,7 @@ void compute_stats(const population *pop, const population *parents, const param
 
     st->neigh_better = st->neigh_neutral = st->neigh_worse = st->neigh_mean_fit = NAN;
     st->null_better = st->null_neutral = st->null_worse = st->null_mean_fit = NAN;
+    st->neigh2_better = st->neigh2_staged = st->null2_better = st->null2_staged = NAN;
     if (P->neigh_sample > 0 && neigh_rng) {
         /* all individuals if the sample is at least N, otherwise a random
          * sample with replacement (separate RNG stream). With -null_walk,
@@ -124,22 +125,39 @@ void compute_stats(const population *pop, const population *parents, const param
         int k = P->neigh_sample >= pop->N ? pop->N : P->neigh_sample;
         double b = 0, nt = 0, w = 0, mf = 0;
         double zb = 0, zn = 0, zw = 0, zf = 0;
+        double b2 = 0, s2 = 0, zb2 = 0, zs2 = 0;
         for (int j = 0; j < k; ++j) {
             int i = (k == pop->N) ? j : (int)gsl_rng_uniform_int(neigh_rng, pop->N);
             double bb, nn, ww, ff;
             neighbourhood(&pop->ind[i], P, lut, &bb, &nn, &ww, &ff);
             b += bb; nt += nn; w += ww; mf += ff;
+            if (P->neigh2 > 0) {
+                neighbourhood2(&pop->ind[i], P, lut, P->neigh2, neigh_rng, &bb, &nn);
+                b2 += bb; s2 += nn;
+            }
             if (P->null_walk > 0) {
                 indiv y = pop->ind[i];
                 neutral_walk(&y, P, lut, P->null_walk, neigh_rng);
                 neighbourhood(&y, P, lut, &bb, &nn, &ww, &ff);
                 zb += bb; zn += nn; zw += ww; zf += ff;
+                if (P->neigh2 > 0) {
+                    neighbourhood2(&y, P, lut, P->neigh2, neigh_rng, &bb, &nn);
+                    zb2 += bb; zs2 += nn;
+                }
             }
         }
         st->neigh_better = b / k;
         st->neigh_neutral = nt / k;
         st->neigh_worse = w / k;
         st->neigh_mean_fit = mf / k;
+        if (P->neigh2 > 0) {
+            st->neigh2_better = b2 / k;
+            st->neigh2_staged = s2 / k;
+            if (P->null_walk > 0) {
+                st->null2_better = zb2 / k;
+                st->null2_staged = zs2 / k;
+            }
+        }
         if (P->null_walk > 0) {
             st->null_better = zb / k;
             st->null_neutral = zn / k;
@@ -172,7 +190,7 @@ static void write_stats_header(FILE *f)
                "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\t"
                "neigh_mean_fitness\tnull_better\tnull_neutral\tnull_worse\tnull_mean_fitness\t"
                "lineage_cor\tlineage_slope\tlineage_frac\tadj_ratio\tpo_slope_clonal\tsel_diff\t"
-               "trans_loss\ttarget\n");
+               "trans_loss\tneigh2_better\tneigh2_staged\tnull2_better\tnull2_staged\ttarget\n");
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf);
@@ -186,7 +204,8 @@ static void write_stats(FILE *f, const gen_stats *st, int selection, int n)
                      st->neigh_worse, st->frac_recomb, st->po_slope, st->po_slope_recomb,
                      st->recomb_fit_ratio, st->neigh_mean_fit, st->null_better, st->null_neutral,
                      st->null_worse, st->null_mean_fit, st->lin_cor, st->lin_slope, st->lin_frac,
-                     st->adj_ratio, st->po_slope_clonal, st->sel_diff, st->trans_loss};
+                     st->adj_ratio, st->po_slope_clonal, st->sel_diff, st->trans_loss,
+                     st->neigh2_better, st->neigh2_staged, st->null2_better, st->null2_staged};
     int nrest = (int)(sizeof rest / sizeof rest[0]);
     for (int i = 0; i < nrest; ++i) {
         if (isnan(rest[i])) fprintf(f, "NA");

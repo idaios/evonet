@@ -7,7 +7,14 @@ Each run is written to OUTDIR/<condition>/rep<k>.{stats.tsv,info.txt}.
 Finished runs (info.txt with final_generation) are skipped, so the script can
 be stopped and restarted.
 
-Usage: experiments/run_grid.py [--jobs 6] [--reps 20] [--out results/grid] [--dry-run]
+--design phase: shifting environments only, 3000 generations, stats every 25
+generations (10 points per shift interval) and 1000 random double mutants per
+probed genotype (-neigh2), to resolve neighbourhoods by time since a shift.
+Seeds equal those of the same condition in the main grid, so the evolutionary
+trajectories are the same up to generation 3000 (probes use their own RNG).
+
+Usage: experiments/run_grid.py [--design main|phase] [--jobs 6] [--reps 20]
+                               [--out results/grid] [--dry-run]
 """
 import argparse
 import itertools
@@ -30,6 +37,9 @@ ENV = {"constant": [], "shifting": ["-shift", "250", "2"]}
 COMMON = ["-n", "10", "-bits", "10", "-target", "1100110011", "-s", "5", "-p", "1",
           "-generations", "5000", "-freq", "100", "-neigh", "20", "-null_walk", "10000",
           "-lineage", "20"]
+PHASE = ["-n", "10", "-bits", "10", "-target", "1100110011", "-s", "5", "-p", "1",
+         "-generations", "3000", "-freq", "25", "-neigh", "20", "-null_walk", "10000",
+         "-neigh2", "1000"]
 
 
 def conditions():
@@ -56,15 +66,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--reps", type=int, default=20)
-    ap.add_argument("--out", default=os.path.join(ROOT, "results", "grid"))
+    ap.add_argument("--design", choices=["main", "phase"], default="main")
+    ap.add_argument("--out", default=None)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if a.out is None:
+        a.out = os.path.join(ROOT, "results", "grid" if a.design == "main" else "phase")
+    common = COMMON if a.design == "main" else PHASE
 
     os.makedirs(a.out, exist_ok=True)
     todo = []
     with open(os.path.join(a.out, "conditions.tsv"), "w") as man:
         man.write("condition\tN\tmu\tNmu\trecomb\tenv\n")
         for ci, name, meta, args in conditions():
+            if a.design == "phase" and meta["env"] != "shifting":
+                continue
             man.write(f"{name}\t{meta['N']}\t{meta['mu']}\t{meta['N'] * meta['mu']:g}\t"
                       f"{meta['recomb']}\t{meta['env']}\n")
             d = os.path.join(a.out, name)
@@ -74,7 +90,7 @@ def main():
                 if finished(prefix):
                     continue
                 seed = 100000 * (ci + 1) + k      # fixed per condition and replicate
-                todo.append(([BIN] + COMMON + args + ["-seed", str(seed), "-out", prefix], prefix))
+                todo.append(([BIN] + common + args + ["-seed", str(seed), "-out", prefix], prefix))
 
     print(f"{len(todo)} runs to do", flush=True)
     if a.dry_run:
