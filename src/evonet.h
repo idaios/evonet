@@ -181,6 +181,10 @@ typedef struct {
     double po_slope;       /* regression of offspring on (mid)parent fitness, all offspring */
     double po_slope_recomb;/* the same, recombinant offspring only (NaN if none) */
     double recomb_fit_ratio; /* mean offspring / mid-parent fitness, recombinants */
+    double po_slope_clonal;  /* the same slope, clonal offspring only */
+    double sel_diff;         /* selection differential on fitness of the parent generation: V/mean */
+    double trans_loss;       /* mean parent-generation fitness minus predicted offspring
+                              * fitness of a parent of that fitness (a + b*mean) */
     double null_better, null_neutral, null_worse;     /* neighbourhood after a neutral walk (NaN if off) */
     double null_mean_fit;
     double lin_cor;        /* corr(fitness at g-K, pedigree contribution to g) (NaN if off) */

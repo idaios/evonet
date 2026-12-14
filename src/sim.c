@@ -16,27 +16,49 @@ static double slope(double sx, double sy, double sxx, double sxy, long n)
 static void parent_offspring(const population *pop, const population *parents, gen_stats *st)
 {
     st->frac_recomb = st->po_slope = st->po_slope_recomb = st->recomb_fit_ratio = NAN;
+    st->po_slope_clonal = st->sel_diff = st->trans_loss = NAN;
     if (!parents) return;
-    double a[4] = {0}, r[4] = {0}, ratio = 0.0;   /* sx, sy, sxx, sxy */
-    long na = 0, nr = 0, nratio = 0;
+    double a[4] = {0}, r[4] = {0}, c[4] = {0}, ratio = 0.0;   /* sx, sy, sxx, sxy */
+    long na = 0, nr = 0, nc = 0, nratio = 0;
     for (int i = 0; i < pop->N; ++i) {
-        const indiv *c = &pop->ind[i];
-        if (c->parent1 < 0) continue;
-        double x = parents->ind[c->parent1].fitness;
-        if (c->parent2 >= 0)
-            x = 0.5 * (x + parents->ind[c->parent2].fitness);
-        double y = c->fitness;
+        const indiv *ch = &pop->ind[i];
+        if (ch->parent1 < 0) continue;
+        double x = parents->ind[ch->parent1].fitness;
+        if (ch->parent2 >= 0)
+            x = 0.5 * (x + parents->ind[ch->parent2].fitness);
+        double y = ch->fitness;
         a[0] += x; a[1] += y; a[2] += x * x; a[3] += x * y; ++na;
-        if (c->parent2 >= 0) {
+        if (ch->parent2 >= 0) {
             r[0] += x; r[1] += y; r[2] += x * x; r[3] += x * y; ++nr;
             if (x > 0) { ratio += y / x; ++nratio; }
+        } else {
+            c[0] += x; c[1] += y; c[2] += x * x; c[3] += x * y; ++nc;
         }
     }
     if (na == 0) return;
     st->frac_recomb = (double)nr / na;
     st->po_slope = slope(a[0], a[1], a[2], a[3], na);
     st->po_slope_recomb = slope(r[0], r[1], r[2], r[3], nr);
+    st->po_slope_clonal = slope(c[0], c[1], c[2], c[3], nc);
     st->recomb_fit_ratio = nratio ? ratio / nratio : NAN;
+
+    /* Result 2a (theory/theory.md): mean offspring fitness = a + b (m + V/m),
+     * with m, V the mean and variance of fitness in the parent generation.
+     * sel_diff = V/m; trans_loss = m - (a + b m). */
+    double m = 0.0, v = 0.0;
+    for (int i = 0; i < parents->N; ++i) m += parents->ind[i].fitness;
+    m /= parents->N;
+    for (int i = 0; i < parents->N; ++i) {
+        double d = parents->ind[i].fitness - m;
+        v += d * d;
+    }
+    v /= parents->N;
+    if (m > 0) st->sel_diff = v / m;
+    if (!isnan(st->po_slope)) {
+        double b = st->po_slope;
+        double icpt = a[1] / na - b * a[0] / na;
+        st->trans_loss = m - (icpt + b * m);
+    }
 }
 
 void compute_stats(const population *pop, const population *parents, const params *P, long gen,
@@ -149,7 +171,8 @@ static void write_stats_header(FILE *f)
                "rob_same_phenotype\trob_fitness_ratio\tneigh_better\tneigh_neutral\tneigh_worse\t"
                "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\t"
                "neigh_mean_fitness\tnull_better\tnull_neutral\tnull_worse\tnull_mean_fitness\t"
-               "lineage_cor\tlineage_slope\tlineage_frac\tadj_ratio\ttarget\n");
+               "lineage_cor\tlineage_slope\tlineage_frac\tadj_ratio\tpo_slope_clonal\tsel_diff\t"
+               "trans_loss\ttarget\n");
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf);
@@ -163,7 +186,7 @@ static void write_stats(FILE *f, const gen_stats *st, int selection, int n)
                      st->neigh_worse, st->frac_recomb, st->po_slope, st->po_slope_recomb,
                      st->recomb_fit_ratio, st->neigh_mean_fit, st->null_better, st->null_neutral,
                      st->null_worse, st->null_mean_fit, st->lin_cor, st->lin_slope, st->lin_frac,
-                     st->adj_ratio};
+                     st->adj_ratio, st->po_slope_clonal, st->sel_diff, st->trans_loss};
     int nrest = (int)(sizeof rest / sizeof rest[0]);
     for (int i = 0; i < nrest; ++i) {
         if (isnan(rest[i])) fprintf(f, "NA");

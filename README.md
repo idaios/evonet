@@ -98,7 +98,7 @@ frac_optimal, mean_distance, n_genotypes, frac_cyclic, mean_open_nonkey,
 rob_same_phenotype, rob_fitness_ratio, neigh_better, neigh_neutral, neigh_worse,
 frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio,
 neigh_mean_fitness, null_better, null_neutral, null_worse, null_mean_fitness, lineage_cor,
-lineage_slope, lineage_frac, adj_ratio, target`. Columns that don't apply are `NA`.
+lineage_slope, lineage_frac, adj_ratio, po_slope_clonal, sel_diff, trans_loss, target`. Columns that don't apply are `NA`.
 
 - `mean_open_nonkey` counts genes outside the key set that are on.
 - The two robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
@@ -121,6 +121,13 @@ lineage_slope, lineage_frac, adj_ratio, target`. Columns that don't apply are `N
     for recombinants), over all offspring;
   - `po_slope_recombinant`: the same slope for recombinant offspring only;
   - `recomb_fitness_ratio`: mean offspring/mid-parent fitness among recombinants.
+
+  - `po_slope_clonal`: the slope for clonal offspring only;
+  - `sel_diff`: the selection differential on fitness, V/m (variance over mean fitness of
+    the parent generation);
+  - `trans_loss`: m - (a + b m), the expected fitness lost in transmission by a parent of
+    mean fitness (a, b: intercept and slope over all offspring). Mean fitness changes by
+    about `po_slope` x `sel_diff` - `trans_loss` per generation (see `theory/theory.md`).
 
   The slopes are `NA` when parents show no fitness variance.
 - The `lineage_*` columns (`-lineage K`) follow the pedigree back K generations. Every

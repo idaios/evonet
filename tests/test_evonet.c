@@ -466,6 +466,25 @@ static void test_parent_offspring(void)
     for (int i = 1; i < k; ++i) CHECK(fabs(v[i] - 1.0) < 1e-9, "clonal slope = 1 (gen %d: %g)", i, v[i]);
     free(copy);
     copy = strdup(s);
+    column(copy, 29, v, 16);             /* po_slope_clonal */
+    for (int i = 1; i < k; ++i) CHECK(fabs(v[i] - 1.0) < 1e-9, "po_slope_clonal = 1 (gen %d: %g)", i, v[i]);
+    free(copy);
+    copy = strdup(s);
+    column(copy, 31, v, 16);             /* trans_loss */
+    for (int i = 1; i < k; ++i) CHECK(fabs(v[i]) < 1e-9, "no transmission loss without mutation (%g)", v[i]);
+    free(copy);
+    /* Result 2a holds exactly here: mean(t+1) - mean(t) = sel_diff(t+1) up to sampling */
+    copy = strdup(s);
+    double mf[16], sd2[16];
+    column(copy, 3, mf, 16);
+    free(copy);
+    copy = strdup(s);
+    column(copy, 30, sd2, 16);           /* sel_diff */
+    for (int i = 1; i < k; ++i)
+        CHECK(fabs((mf[i] - mf[i - 1]) - sd2[i]) < 0.02, "response = selection differential (%g vs %g)",
+              mf[i] - mf[i - 1], sd2[i]);
+    free(copy);
+    copy = strdup(s);
     column(copy, 16, v, 16);             /* frac_recombinant */
     for (int i = 1; i < k; ++i) CHECK(v[i] == 0.0, "no recombinants without -recomb");
     free(copy);
