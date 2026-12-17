@@ -153,7 +153,7 @@ int init_population(population *pop, const params *P, gsl_rng *r, char *err, siz
 }
 
 /* Index of the first cumulative weight exceeding u. */
-static int pick_weighted(const double *cum, int N, double u)
+int pick_weighted(const double *cum, int N, double u)
 {
     int lo = 0, hi = N - 1;
     while (lo < hi) {

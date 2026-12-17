@@ -93,6 +93,9 @@ typedef struct {
     long null_walk;        /* neutral-walk length for the neighbourhood null (0 = off) */
     long neigh2;           /* random double mutants scored per -neigh genotype (0 = off) */
     int lineage;           /* K: report contributions of generation g-K to g (0 = off) */
+    int lineage_out;       /* M: per-ancestor table, M simulated offspring each (0 = off) */
+    long trans_from;       /* count parent->offspring fitness-class transitions from this
+                            * generation on (-1 = off) */
 
     /* changing environment: from shift_start on, every shift_every generations,
      * K distinct random key genes of the target are flipped */
@@ -164,6 +167,8 @@ double adjacency_ratio(const indiv *x, int n);
 /* ---- population.c ---- */
 uint32_t region_mask(int bits);
 void mutate(indiv *x, const params *P, gsl_rng *r, int n_mutations);
+/* Index of the individual at position u of the cumulative weights cum[0..n-1]. */
+int  pick_weighted(const double *cum, int n, double u);
 void recombine(indiv *child, const indiv *a, const indiv *b, const params *P, gsl_rng *r);
 int  init_population(population *pop, const params *P, gsl_rng *r, char *err, size_t errlen);
 void reproduce(const population *parents, population *children, const params *P,
@@ -212,13 +217,28 @@ typedef struct {
     int *p1, *p2;          /* [(K+1) * cap] parent indices into the previous generation */
     double *fit;           /* [(K+1) * cap] */
     double *c, *c2;        /* work arrays [cap] */
+    indiv *ind;            /* [(K+1) * cap] genotypes, NULL unless kept */
 } pedigree;
+
+/* Parent -> offspring fitness-class counts (class = mismatches to the target). */
+typedef struct {
+    long long clonal[MAX_GENES + 1][MAX_GENES + 1];
+    long long recomb[MAX_GENES + 1][MAX_GENES + 1];  /* each recombinant counts once per parent */
+    long long occupancy[MAX_GENES + 1];              /* individuals per class, parent generations */
+    long generations;
+} trans_counts;
+
+/* Output streams of a run; any may be NULL. */
+typedef struct {
+    FILE *stats, *pop, *trans, *lineage;
+} outputs;
+
 
 /* parents: the generation the individuals of pop were drawn from (NULL at
  * generation 0); the parent-offspring columns are NaN without it. */
 void compute_stats(const population *pop, const population *parents, const params *P, long gen,
                    gsl_rng *rob_rng, gsl_rng *neigh_rng, const double *lut, gen_stats *st);
-int  pedigree_init(pedigree *pd, int K, int cap);
+int  pedigree_init(pedigree *pd, int K, int cap, int keep_genotypes);
 void pedigree_free(pedigree *pd);
 void pedigree_record(pedigree *pd, const population *pop);
 /* Contributions of the generation recorded K generations ago to the latest
@@ -226,9 +246,19 @@ void pedigree_record(pedigree *pd, const population *pop);
  * contribution is passed to the parent (clonal) or split 1/2-1/2 between the
  * two parents (recombinant). Fills lin_* (NaN until K+1 generations exist). */
 void pedigree_stats(pedigree *pd, gen_stats *st);
-/* Runs the simulation. Output files may be NULL. Returns the last generation
+/* Contributions of the generation recorded `back` generations before the
+ * latest to the one `lag` generations after it (lag <= back <= K). Returns
+ * them (valid until the next pedigree call), or NULL if not yet recorded. */
+const double *pedigree_contributions(pedigree *pd, int back, int lag);
+void count_transitions(trans_counts *tc, const population *children, const population *parents);
+/* Simulates M offspring of individual i of `parents` exactly as reproduce()
+ * would (mate chosen by fitness, recombination, mutation); hist[d] receives
+ * the fraction in class d. Returns the mean offspring fitness. */
+double offspring_distribution(const indiv *parents, const double *cum, int N, int i, int M,
+                              const params *P, const double *lut, gsl_rng *r, double *hist);
+/* Runs the simulation. Returns the last generation
  * simulated, or -1 on error. */
-long run_simulation(const params *P, FILE *stats_out, FILE *pop_out, char *err, size_t errlen);
+long run_simulation(const params *P, const outputs *out, char *err, size_t errlen);
 
 /* ---- params.c ---- */
 void params_default(params *P);

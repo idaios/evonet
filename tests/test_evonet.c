@@ -314,7 +314,7 @@ static char *run_to_string(params *P)
     size_t len = 0;
     char err[256];
     FILE *f = open_memstream(&buf, &len);
-    long last = run_simulation(P, f, NULL, err, sizeof err);
+    long last = run_simulation(P, &(outputs){.stats = f}, err, sizeof err);
     fclose(f);
     if (last < 0) { fprintf(stderr, "run failed: %s\n", err); exit(1); }
     return buf;
@@ -379,7 +379,7 @@ static void test_direct_reaches_target(void)
     P.target_fitness = 0.9;
     char err[256];
     FILE *f = fopen("/dev/null", "w");
-    long last = run_simulation(&P, f, NULL, err, sizeof err);
+    long last = run_simulation(&P, &(outputs){.stats = f}, err, sizeof err);
     fclose(f);
     CHECK(last > 0 && last < 5000, "direct model reaches target fitness (stopped at %ld)", last);
 }
@@ -630,7 +630,7 @@ static void test_pedigree(void)
     /* generation 0: fitness 1,2,3. generation 1: child0 <- 0, child1 <- (0,2),
      * child2 <- 0. Contributions: 2.5, 0, 0.5. */
     pedigree pd;
-    CHECK(pedigree_init(&pd, 1, 3) == 0, "pedigree init");
+    CHECK(pedigree_init(&pd, 1, 3, 0) == 0, "pedigree init");
     indiv g0[3], g1[3];
     memset(g0, 0, sizeof g0);
     memset(g1, 0, sizeof g1);
@@ -664,7 +664,7 @@ static void test_pedigree(void)
 
     /* K = 2 through a chain: g0 -> g1 -> g2 above gives contributions of g0:
      * g2 all from g1[1] whose parents are 0 and 2 -> 1.5, 0, 1.5 */
-    CHECK(pedigree_init(&pd, 2, 3) == 0, "pedigree init K=2");
+    CHECK(pedigree_init(&pd, 2, 3, 0) == 0, "pedigree init K=2");
     pedigree_record(&pd, &p0);
     pedigree_record(&pd, &p1);
     pedigree_record(&pd, &p2);
@@ -672,6 +672,96 @@ static void test_pedigree(void)
     CHECK(fabs(st.lin_frac - 2.0 / 3.0) < 1e-12, "K=2 lineage_frac (%g)", st.lin_frac);
     CHECK(fabs(st.lin_cor) < 1e-12, "K=2: contributions 1.5,0,1.5 uncorrelated with 1,2,3 (%g)", st.lin_cor);
     pedigree_free(&pd);
+}
+
+static void test_transmission(void)
+{
+    /* offspring_distribution must agree with reproduce(), which is what it
+     * describes: compare its selection-weighted average over parents with the
+     * class distribution of a large offspring generation */
+    for (int mode = 0; mode < 3; ++mode) {
+        params P = base_params(6);
+        P.mu = 0.6; P.recomb = mode == 0 ? 0.0 : 0.7;
+        P.recomb_mode = mode == 2 ? RECOMB_CROSSOVER : RECOMB_FREE;
+        double lut[MAX_GENES + 1], cum[40], h[MAX_GENES + 1];
+        fitness_table(&P, lut);
+        gsl_rng *r = rng(71 + mode);
+        population par = {40, calloc(40, sizeof(indiv))}, ch = {200000, calloc(200000, sizeof(indiv))};
+        for (int i = 0; i < par.N; ++i) {
+            for (int g = 0; g < P.n; ++g) {
+                par.ind[i].r1[g] = (uint32_t)gsl_rng_uniform_int(r, region_mask(P.bits) + 1u);
+                par.ind[i].r2[g] = (uint32_t)gsl_rng_uniform_int(r, region_mask(P.bits) + 1u);
+            }
+            evaluate(&par.ind[i], &P, lut);
+        }
+        reproduce(&par, &ch, &P, 1, r, lut, cum);
+        double obs[MAX_GENES + 1] = {0}, ex[MAX_GENES + 1] = {0};
+        for (int i = 0; i < ch.N; ++i) obs[ch.ind[i].dist] += 1.0 / ch.N;
+        for (int i = 0; i < par.N; ++i) {
+            double m = offspring_distribution(par.ind, cum, par.N, i, 5000, &P, lut, r, h);
+            double sum = 0, mean = 0;
+            for (int d = 0; d <= P.key_genes; ++d) {
+                sum += h[d]; mean += h[d] * lut[d];
+                ex[d] += h[d] * par.ind[i].fitness / cum[par.N - 1];
+            }
+            CHECK(fabs(sum - 1) < 1e-9 && fabs(mean - m) < 1e-9, "offspring histogram is consistent");
+        }
+        for (int d = 0; d <= P.key_genes; ++d)
+            CHECK(fabs(obs[d] - ex[d]) < 0.008, "mode %d class %d: reproduce %g, predicted %g", mode, d, obs[d], ex[d]);
+
+        /* transition counts: every offspring once (clonal) or twice (recombinant) */
+        trans_counts tc;
+        memset(&tc, 0, sizeof tc);
+        count_transitions(&tc, &ch, &par);
+        long long nc = 0, nr = 0, oc = 0, two = 0;
+        for (int a = 0; a <= P.key_genes; ++a) {
+            oc += tc.occupancy[a];
+            for (int b = 0; b <= P.key_genes; ++b) { nc += tc.clonal[a][b]; nr += tc.recomb[a][b]; }
+        }
+        for (int i = 0; i < ch.N; ++i) two += ch.ind[i].parent2 >= 0;
+        CHECK(oc == par.N && nr == 2 * two && nc == ch.N - two, "transition totals");
+        free(par.ind); free(ch.ind);
+        gsl_rng_free(r);
+    }
+
+    /* contributions at any lag sum to the population size; lag 0 is all ones */
+    params P = base_params(6);
+    P.N = 60; P.recomb = 0.5; P.mu = 0.3;
+    double lut[MAX_GENES + 1], cum[60];
+    char err[256];
+    fitness_table(&P, lut);
+    gsl_rng *r = rng(5);
+    population a, b;
+    if (init_population(&a, &P, r, err, sizeof err)) exit(1);
+    b.N = 60; b.ind = calloc(60, sizeof(indiv));
+    for (int i = 0; i < 60; ++i) evaluate(&a.ind[i], &P, lut);
+    pedigree pd;
+    pedigree_init(&pd, 4, 60, 1);
+    pedigree_record(&pd, &a);
+    CHECK(pedigree_contributions(&pd, 1, 1) == NULL, "no contributions before they exist");
+    int direct[60] = {0};
+    for (int g = 1; g <= 7; ++g) {
+        reproduce(&a, &b, &P, 1, r, lut, cum);
+        population t = a; a = b; b = t;
+        pedigree_record(&pd, &a);
+        if (g == 4)   /* twice the lag-1 contribution of generation 3, counted directly */
+            for (int i = 0; i < 60; ++i) {
+                ++direct[a.ind[i].parent1];
+                ++direct[a.ind[i].parent2 >= 0 ? a.ind[i].parent2 : a.ind[i].parent1];
+            }
+    }
+    for (int lag = 0; lag <= 4; ++lag) {
+        const double *c = pedigree_contributions(&pd, 4, lag);
+        double sum = 0;
+        for (int i = 0; i < 60; ++i) { sum += c[i]; if (lag == 0) CHECK(c[i] == 1.0, "lag 0"); }
+        CHECK(fabs(sum - 60) < 1e-9, "contributions at lag %d sum to N (%g)", lag, sum);
+        if (lag == 1)
+            for (int i = 0; i < 60; ++i)
+                CHECK(fabs(2 * c[i] - direct[i]) < 1e-12, "cohort 3, lag 1: individual %d", i);
+    }
+    pedigree_free(&pd);
+    free(a.ind); free(b.ind);
+    gsl_rng_free(r);
 }
 
 static void test_environment_and_lineage_run(void)
@@ -738,6 +828,7 @@ int main(void)
     test_shift_target();
     test_adjacency_ratio();
     test_pedigree();
+    test_transmission();
     test_environment_and_lineage_run();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

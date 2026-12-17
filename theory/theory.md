@@ -417,8 +417,92 @@ individual is its reproductive value, not its fitness. Recombination enters thro
 This links idea 2 to Result 1b and to Smerlak (2021): both are statements about
 reproductive value, of genotypes (idea 1) and of fitness classes under transmission
 (idea 2).
-*Test:* estimate $T$ from population dumps (`-dump_freq`, parent indices), predict $c_K$
-and compare with `lineage_slope`. *(to do)*
+
+In evonet fitness is a function of the number of mismatches $d$, so the classes are exact and
+$T$ is counted, not binned (`-trans`). For an individual of class $a$, as first or second parent,
+$T = (1-r)T_\text{clonal} + r\,T_\text{rec}$, where $T_\text{rec}(a\to\cdot)$ is the class
+distribution of recombinants with one parent in $a$.
+
+*Assumption.* Fitness class is Markov: given the parent's fitness, its genotype carries no
+further information about its descendants. Idea 1 says this is false, because genotypes of
+equal fitness differ in fragility. Result 2d treats the correction.
+
+**Result 2d [derived, first order; checked].** Let $h_g(b)$ be the probability that an
+offspring of genotype $g$ (class $a$) falls in class $b$. If only class mattered from the
+offspring on,
+$$c_k(g) = \frac{w_a}{\bar w}\sum_b h_g(b)\,v_{k-1}(b),\qquad v_k = (DT)^k\mathbf 1 .$$
+Write $\epsilon_g$ for the deviation of this one-step prediction from the mean of equally fit
+individuals. If fragility is inherited with regression $\rho$ per parental line, each later
+generation adds a further $\rho$-fold share, and the deviation of the true contribution is
+$$\Delta c_k(g) \approx A_k\,\epsilon_g,\qquad A_k = \frac{1-\rho^{\,k-1}}{1-\rho}.$$
+This has the form of Result 2b with fragility in place of fitness. A recombinant passes back
+weight 1/2 to each parent, so $\rho = (1-r)\rho_c + r\rho_r/2$. At $r = 1/2$, $\rho \le 3/4$ when
+$\rho_c, \rho_r \le 1$, so $A_\infty \le 4$: **recombination caps how long a lineage profits from
+being robust at about four generations' worth**. In clonal lineages $\rho \approx 1$ and the
+advantage accumulates. At $k = 1$ fragility has no effect: only the parent's own fitness counts.
+
+*Two equally fit clones.* Let $\bar w_i(t)$ be the mean fitness at generation $t$ of a population
+founded by genotype $i$ alone. Without recombination the log odds of the two clones change by
+$\ln(\bar w_1(t)/\bar w_2(t))$ per generation (exact for infinite $N$). The first terms are the
+difference in one-generation transmission; later terms approach the difference in load. Since
+load depends on the rate $u\,p_\text{worse}$ of harmful mutations and not on their severity
+(Haldane–Muller), **one-generation transmission can rank two genotypes in the wrong order**.
+
+*Checks of 2c and 2d within evolving populations* (`run_grid.py --design transmission`,
+`analyze_transmission.py --persist`; 9 conditions x 10 runs, $N = 1000$, constant environment,
+every individual of 40 cohorts per run followed for 100 generations).
+
+1. **Class-level prediction (2c), nothing fitted.** Expected contribution after 100 generations
+   of an individual one mismatch below the optimum, observed (95% CI) / predicted:
+
+   | $\mu$ | clonal | crossover | free |
+   |---|---|---|---|
+   | 2 | 0.04 (0.02-0.06) / 0.14 | 0.56 (0.54-0.58) / 0.58 | 0.57 (0.56-0.59) / 0.58 |
+
+   With recombination the prediction holds at every lag. An unfit individual keeps
+   more than half the average long-term contribution, because recombination moves its genes
+   into fit backgrounds. In clonal populations it is almost a dead end. There the class-only
+   theory is right for short lags but about three times too high at long ones: the
+   Markov assumption fails, as 2d expects. (Class-0 predictions are within 0.01 everywhere.)
+
+2. **Fragility (2d).** Equally fit individuals of the same cohort: slope of contribution on the
+   one-step prediction, observed / $A_k$ from the separately measured $\rho$.
+
+   | $\mu$, recombination | $\rho$ | $k=5$ | $k=10$ | $k=20$ | $k=100$ |
+   |---|---|---|---|---|---|
+   | 0.5, none | 0.96 | 2.1 +- 1.3 / 3.8 | 6.4 +- 2.0 / 7.7 | 8.6 +- 4.5 / 13.5 | 17.8 +- 4.8 / 29.3 |
+   | 0.5, crossover | 0.66 | 2.1 +- 2.2 / 2.4 | 2.1 +- 2.5 / 2.9 | 2.4 +- 2.6 / 3.0 | 2.4 +- 2.6 / 3.0 |
+   | 0.5, free | 0.68 | 1.3 +- 1.6 / 2.5 | 2.8 +- 1.5 / 3.0 | 2.7 +- 1.7 / 3.1 | 2.6 +- 1.7 / 3.1 |
+   | 2, none | 0.89 | 2.3 +- 0.5 / 3.4 | 4.0 +- 0.7 / 5.9 | 5.6 +- 0.9 / 8.0 | 9.0 +- 1.3 / 9.1 |
+   | 2, crossover | 0.63 | 2.2 +- 0.8 / 2.3 | 2.7 +- 1.0 / 2.7 | 2.8 +- 1.1 / 2.7 | 2.8 +- 1.1 / 2.7 |
+   | 2, free | 0.64 | 1.3 +- 0.5 / 2.3 | 1.9 +- 0.7 / 2.7 | 1.9 +- 0.8 / 2.7 | 2.0 +- 0.8 / 2.7 |
+
+   The plateau with recombination and the growth without it are as predicted. The first-order
+   formula is too high for clonal populations at intermediate lags, and at $\mu = 0.5$ also at
+   $k = 100$. *[A single $\rho$ per generation is probably too simple there; not resolved.]*
+   At $\mu = 0.05$ almost all offspring are neutral and neither $\rho$ nor the slope can be
+   measured.
+
+   In size: the most robust fifth of equally fit individuals leaves 0.46 +- 0.08 ($\mu = 0.5$)
+   and 0.60 +- 0.12 ($\mu = 2$) more descendants per head than the most fragile fifth after 100
+   clonal generations (average 1), but only 0.01-0.04 more with recombination.
+
+*Check of the two-clone prediction* (`compete.py`, `compete_timecourse.py`). 150 optimal networks
+from independent adaptation runs; $N = 1000$, $\mu = 0.5$, no recombination, 500 vs 500, 20
+competitions per pair, predictions from separate runs of each network alone.
+* 8 pairs in which one network has both higher one-generation transmission and fewer harmful
+  mutations: it holds 98-100% after 100 generations (predicted 98-100%).
+* 8 pairs in which the measures **conflict** (network M: higher one-generation transmission
+  but more, milder harmful mutations). M falls below 50% in 7 of 8 pairs (one of them within
+  error of 50%). Mean share of M, observed / predicted:
+
+  | generation | 2 | 5 | 10 | 20 | 50 | 100 |
+  |---|---|---|---|---|---|---|
+  | | 0.502 / 0.504 | 0.503 / 0.508 | 0.488 / 0.490 | 0.420 / 0.416 | 0.233 / 0.243 | 0.159 / 0.159 |
+
+*Data.* Deep mutational scans give $p_\text{worse}$ and the mean mutant fitness for pairs of
+functional variants. 2d predicts that long competitions (mutator strains, RNA viruses) follow
+$p_\text{worse}$, and short ones the mean mutant effect.
 
 *Prediction* **P2.1:** for short lags, `lineage_slope` at lag $K$ $\approx (1-\beta_*^{K})/(1-\beta_*)$; for long lags use Result 2c,
 with $\beta_c, \beta_r$ from the parent–offspring columns. This is a parameter-free check

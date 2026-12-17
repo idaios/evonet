@@ -39,11 +39,16 @@ int main(int argc, char **argv)
 
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
-    long last = run_simulation(&P, stats, pop, err, sizeof err);
+    outputs out = {.stats = stats, .pop = pop};
+    if (P.trans_from >= 0) out.trans = open_out(P.out_prefix, "trans.tsv");
+    if (P.lineage_out > 0) out.lineage = open_out(P.out_prefix, "lineage.tsv");
+    long last = run_simulation(&P, &out, err, sizeof err);
     clock_gettime(CLOCK_MONOTONIC, &t1);
 
     fclose(stats);
     if (pop) fclose(pop);
+    if (out.trans) fclose(out.trans);
+    if (out.lineage) fclose(out.lineage);
     if (last < 0) {
         fprintf(stderr, "evonet: %s\n", err);
         fprintf(info, "error\t%s\n", err);

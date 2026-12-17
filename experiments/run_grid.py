@@ -13,7 +13,13 @@ probed genotype (-neigh2), to resolve neighbourhoods by time since a shift.
 Seeds equal those of the same condition in the main grid, so the evolutionary
 trajectories are the same up to generation 3000 (probes use their own RNG).
 
-Usage: experiments/run_grid.py [--design main|phase] [--jobs 6] [--reps 20]
+--design transmission: idea 2. Constant environment, N = 1000, mu in {0.05, 0.5,
+2} x recombination. Counts the parent-to-offspring fitness-class matrix from
+generation 1000 on and, every 100 generations, tabulates every ancestor's
+neighbourhood, 200 simulated offspring and its contributions up to 100
+generations later. Each run leaves its final population in rep<k>.pop.tsv.
+
+Usage: experiments/run_grid.py [--design main|phase|transmission] [--jobs 6] [--reps 20]
                                [--out results/grid] [--dry-run]
 """
 import argparse
@@ -41,8 +47,18 @@ PHASE = ["-n", "10", "-bits", "10", "-target", "1100110011", "-s", "5", "-p", "1
          "-generations", "3000", "-freq", "25", "-neigh", "20", "-null_walk", "10000",
          "-neigh2", "1000"]
 
+TRANSMISSION = ["-n", "10", "-bits", "10", "-target", "1100110011", "-s", "5", "-p", "1",
+                "-generations", "5000", "-freq", "100", "-lineage", "100",
+                "-lineage_out", "200", "-trans", "1000", "-dump_freq", "5000"]
+SETTINGS = {"main": COMMON, "phase": PHASE, "transmission": TRANSMISSION}
 
-def conditions():
+
+def conditions(design):
+    if design == "transmission":
+        for ci, (mu, rc) in enumerate(itertools.product([0.05, 0.5, 2], RECOMB)):
+            yield 100 + ci, f"N1000_mu{mu}_{rc}", dict(N=1000, mu=mu, recomb=rc, env="constant"), \
+                ["-N", "1000", "-mu", str(mu)] + RECOMB[rc]
+        return
     for ci, (N, mu, rc, env) in enumerate(itertools.product(N_VALUES, MU_VALUES, RECOMB, ENV)):
         name = f"N{N}_mu{mu}_{rc}_{env}"
         args = ["-N", str(N), "-mu", str(mu)] + RECOMB[rc] + ENV[env]
@@ -66,19 +82,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--reps", type=int, default=20)
-    ap.add_argument("--design", choices=["main", "phase"], default="main")
+    ap.add_argument("--design", choices=list(SETTINGS), default="main")
     ap.add_argument("--out", default=None)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     if a.out is None:
-        a.out = os.path.join(ROOT, "results", "grid" if a.design == "main" else "phase")
-    common = COMMON if a.design == "main" else PHASE
+        a.out = os.path.join(ROOT, "results", "grid" if a.design == "main" else a.design)
+    common = SETTINGS[a.design]
 
     os.makedirs(a.out, exist_ok=True)
     todo = []
     with open(os.path.join(a.out, "conditions.tsv"), "w") as man:
         man.write("condition\tN\tmu\tNmu\trecomb\tenv\n")
-        for ci, name, meta, args in conditions():
+        for ci, name, meta, args in conditions(a.design):
             if a.design == "phase" and meta["env"] != "shifting":
                 continue
             man.write(f"{name}\t{meta['N']}\t{meta['mu']}\t{meta['N'] * meta['mu']:g}\t"

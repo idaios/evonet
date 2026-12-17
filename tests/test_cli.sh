@@ -35,6 +35,11 @@ bad "$BIN" -shift 10 11
 bad "$BIN" -shift 0 1
 bad "$BIN" -shift_start 5
 bad "$BIN" -lineage -1
+bad "$BIN" -lineage_out 10
+bad "$BIN" -trans 0
+bad "$BIN" -trans 1 -shift 10 2
+bad "$BIN" -trans 1 -cycle mean
+bad "$BIN" -trans 1 -selection 0
 bad "$BIN" -eN 10 5 -eN 10 6
 
 # a normal run writes all files
@@ -52,6 +57,13 @@ ok "$BIN" -N 30 -generations 10 -out auto
 S=$(awk -F'\t' '$1=="seed"{print $2}' auto.info.txt)
 ok "$BIN" -N 30 -generations 10 -out auto2 -seed "$S"
 check 'cmp -s auto.stats.tsv auto2.stats.tsv' "recorded seed reproduces a run"
+
+# transmission output: complete, and it does not change the evolutionary run
+ok "$BIN" -N 50 -generations 40 -freq 10 -seed 3 -recomb 0.5 -lineage 10 -out plain
+ok "$BIN" -N 50 -generations 40 -freq 10 -seed 3 -recomb 0.5 -lineage 10 -lineage_out 20 -trans 11 -out tr
+check 'cmp -s plain.stats.tsv tr.stats.tsv' "-lineage_out and -trans leave the run unchanged"
+check '[ "$(wc -l < tr.lineage.tsv)" -eq 201 ]' "lineage table: cohorts 0,10,20,30 (4 x 50 + header)"
+check 'awk -F"\t" "\$1==\"clonal\"{n+=\$4} \$1==\"recombinant\"{n+=\$4/2} END{exit n!=1500}" tr.trans.tsv' "30 generations x 50 offspring counted"
 
 # genotype file: too few individuals is an error, enough works, and is used verbatim
 printf '# comment\n3 0 0 3 0 0\n\n3 0 0 3 0 0\n' > g.txt

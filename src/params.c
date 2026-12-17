@@ -16,6 +16,7 @@ void params_default(params *P)
     P->generations = 1000;
     P->selection = 1;
     P->switch_gen = -1;
+    P->trans_from = -1;
     P->mu = 0.01;
     P->p_ctrl = 0.01;
     P->recomb = 0.0;
@@ -93,6 +94,10 @@ void print_usage(FILE *f)
 "                         genotype (and of its -null_walk end point): neigh2_* columns\n"
 "  -lineage K             pedigree contributions of generation g-K to generation g,\n"
 "                         against their fitness (lineage_* columns)\n"
+"  -lineage_out M         with -lineage: PREFIX.lineage.tsv, one line per ancestor with its\n"
+"                         neighbourhood, M simulated offspring, and contributions at several lags\n"
+"  -trans G               PREFIX.trans.tsv: parent-to-offspring fitness-class counts over all\n"
+"                         generations >= G\n"
 "  -out PREFIX            output prefix (default 'evonet'): PREFIX.stats.tsv, PREFIX.pop.tsv,\n"
 "                         PREFIX.info.txt\n"
 "  -seed INT              random seed (default from time and pid; always recorded)\n"
@@ -218,6 +223,8 @@ int params_parse(params *P, int argc, char **argv, char *err, size_t errlen)
         else if (!strcmp(a, "-neigh"))       { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh_sample = (int)l; }
         else if (!strcmp(a, "-neigh2"))      { if (to_long(v, &l) || l < 0) BAD(a, v); P->neigh2 = l; }
         else if (!strcmp(a, "-null_walk"))   { if (to_long(v, &l) || l < 0) BAD(a, v); P->null_walk = l; }
+        else if (!strcmp(a, "-lineage_out")) { if (to_long(v, &l) || l < 0 || l > 1000000) BAD(a, v); P->lineage_out = (int)l; }
+        else if (!strcmp(a, "-trans"))       { if (to_long(v, &l) || l < 1) BAD(a, v); P->trans_from = l; }
         else if (!strcmp(a, "-lineage"))     { if (to_long(v, &l) || l < 0 || l > 100000) BAD(a, v); P->lineage = (int)l; }
         else if (!strcmp(a, "-shift_start")) { if (to_long(v, &l) || l < 1) BAD(a, v); P->shift_start = l; }
         else if (!strcmp(a, "-seed"))        { if (to_long(v, &l) || l < 0) BAD(a, v); P->seed = (unsigned long)l; }
@@ -301,6 +308,13 @@ int params_validate(params *P, char *err, size_t errlen)
 
     if (P->null_walk > 0 && P->neigh_sample == 0) FAIL("-null_walk needs -neigh");
     if (P->neigh2 > 0 && P->neigh_sample == 0) FAIL("-neigh2 needs -neigh");
+    if (P->lineage_out > 0 && P->lineage == 0) FAIL("-lineage_out needs -lineage");
+    if (P->lineage_out > 0 || P->trans_from >= 0) {
+        /* both describe transmission between fixed fitness classes */
+        if (P->shift_every > 0) FAIL("-lineage_out and -trans need a constant environment (no -shift)");
+        if (P->cycle_fit != CYCLE_MIN) FAIL("-lineage_out and -trans need -cycle min");
+        if (!P->selection || P->switch_gen >= 0) FAIL("-lineage_out and -trans need selection throughout");
+    }
     if (P->shift_every > 0) {
         if (P->shift_genes > P->key_genes) FAIL("-shift K must be <= key_genes = %d", P->key_genes);
         if (P->shift_start < 0) P->shift_start = P->shift_every;
@@ -349,7 +363,7 @@ void params_write(const params *P, FILE *f)
     if (P->model == MODEL_DIRECT) fprintf(f, "init_pheno\t%s\n", ip);
     fprintf(f, "target_fitness\t%g\nextra_gens\t%ld\nfreq\t%ld\ndump_freq\t%ld\nrob\t%d\nneigh\t%d\n",
             P->target_fitness, P->extra_gens, P->freq, P->dump_freq, P->rob_mutations, P->neigh_sample);
-    fprintf(f, "neigh2\t%ld\n", P->neigh2);
+    fprintf(f, "neigh2\t%ld\nlineage_out\t%d\ntrans\t%ld\n", P->neigh2, P->lineage_out, P->trans_from);
     fprintf(f, "null_walk\t%ld\nlineage\t%d\nshift\t%ld\t%d\nshift_start\t%ld\n", P->null_walk,
             P->lineage, P->shift_every, P->shift_genes, P->shift_start);
 }

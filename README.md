@@ -142,6 +142,16 @@ null2_staged, target`. Columns that don't apply are `NA`.
   generation g. `lineage_cor` is the correlation between that contribution and the
   individual's fitness, `lineage_slope` the slope of relative contribution on relative
   fitness, `lineage_frac` the fraction of generation g-K with any descendants at g.
+- `-lineage_out M` (needs `-lineage K`) writes `PREFIX.lineage.tsv` at each stats line: one
+  line per individual of the generation K back ("cohort"), with its parents, fitness class
+  (`distance`), exact single-mutant neighbourhood, the fitness-class distribution of M
+  simulated offspring (`off_d0`, `off_d1`, ...; same mating, recombination and mutation as
+  the simulation, separate random stream), and its pedigree contributions 1, 2, 5, 10, ...,
+  K generations later (`c1`, `c2`, ...).
+- `-trans G` writes `PREFIX.trans.tsv`: counts of parent class to offspring class over all
+  generations from G on. A recombinant counts once for each parent. `occupancy` rows give
+  the number of individuals per class in the parent generations. Both options need a
+  constant environment, selection, and `-cycle min`. Neither changes the evolutionary run.
 - `adj_ratio`: mean |interaction| between genes next to each other on the chromosome divided
   by the mean over all pairs (1 = no clustering). Crossover recombination separates distant
   genes more often, so interactions may concentrate between neighbours.

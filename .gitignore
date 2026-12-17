@@ -6,3 +6,4 @@ tests/test_evonet
 *.info.txt
 results/
 theory/toy_twoplace
+__pycache__/

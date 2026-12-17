@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <gsl/gsl_rng.h>
+#include <gsl/gsl_randist.h>
 #include "evonet.h"
 
 /* Least-squares slope of y on x; NaN if x has no variance. */
@@ -217,7 +218,7 @@ static void write_stats(FILE *f, const gen_stats *st, int selection, int n)
     fprintf(f, "%s\n", buf);
 }
 
-int pedigree_init(pedigree *pd, int K, int cap)
+int pedigree_init(pedigree *pd, int K, int cap, int keep_genotypes)
 {
     memset(pd, 0, sizeof *pd);
     pd->K = K;
@@ -229,7 +230,8 @@ int pedigree_init(pedigree *pd, int K, int cap)
     pd->fit = malloc(slots * cap * sizeof(double));
     pd->c = malloc((size_t)cap * sizeof(double));
     pd->c2 = malloc((size_t)cap * sizeof(double));
-    if (!pd->N || !pd->p1 || !pd->p2 || !pd->fit || !pd->c || !pd->c2) {
+    if (keep_genotypes) pd->ind = malloc(slots * cap * sizeof(indiv));
+    if ((keep_genotypes && !pd->ind) || !pd->N || !pd->p1 || !pd->p2 || !pd->fit || !pd->c || !pd->c2) {
         pedigree_free(pd);
         return -1;
     }
@@ -238,7 +240,7 @@ int pedigree_init(pedigree *pd, int K, int cap)
 
 void pedigree_free(pedigree *pd)
 {
-    free(pd->N); free(pd->p1); free(pd->p2); free(pd->fit); free(pd->c); free(pd->c2);
+    free(pd->N); free(pd->p1); free(pd->p2); free(pd->fit); free(pd->c); free(pd->c2); free(pd->ind);
     memset(pd, 0, sizeof *pd);
 }
 
@@ -251,6 +253,7 @@ static void pedigree_store(pedigree *pd, const population *pop, int slot)
         pd->p2[off + i] = pop->ind[i].parent2;
         pd->fit[off + i] = pop->ind[i].fitness;
     }
+    if (pd->ind) memcpy(pd->ind + off, pop->ind, (size_t)pop->N * sizeof(indiv));
 }
 
 void pedigree_record(pedigree *pd, const population *pop)
@@ -267,14 +270,13 @@ static void pedigree_refit(pedigree *pd, const population *pop)
         pedigree_store(pd, pop, (int)((pd->filled - 1) % (pd->K + 1)));
 }
 
-void pedigree_stats(pedigree *pd, gen_stats *st)
+const double *pedigree_contributions(pedigree *pd, int back, int lag)
 {
-    st->lin_cor = st->lin_slope = st->lin_frac = NAN;
     int S = pd->K + 1;
-    if (pd->filled < S) return;
-    int s = (int)((pd->filled - 1) % S);
+    if (lag < 0 || lag > back || back > pd->K || pd->filled <= back) return NULL;
+    int s = (int)((pd->filled - 1 - (back - lag)) % S);
     for (int i = 0; i < pd->N[s]; ++i) pd->c[i] = 1.0;
-    for (int step = 0; step < pd->K; ++step) {
+    for (int step = 0; step < lag; ++step) {
         int prev = (s - 1 + S) % S;
         size_t off = (size_t)s * pd->cap;
         for (int i = 0; i < pd->N[prev]; ++i) pd->c2[i] = 0.0;
@@ -287,7 +289,15 @@ void pedigree_stats(pedigree *pd, gen_stats *st)
         double *t = pd->c; pd->c = pd->c2; pd->c2 = t;
         s = prev;
     }
-    /* s is now the generation K back; c holds its contributions */
+    return pd->c;
+}
+
+void pedigree_stats(pedigree *pd, gen_stats *st)
+{
+    st->lin_cor = st->lin_slope = st->lin_frac = NAN;
+    if (!pedigree_contributions(pd, pd->K, pd->K)) return;
+    int s = (int)((pd->filled - 1 - pd->K) % (pd->K + 1));
+    /* s is the generation K back; c holds its contributions */
     int n = pd->N[s];
     const double *f = pd->fit + (size_t)s * pd->cap;
     double sf = 0, sc = 0, sff = 0, scc = 0, sfc = 0;
@@ -304,6 +314,116 @@ void pedigree_stats(pedigree *pd, gen_stats *st)
         st->lin_cor = cov / sqrt(vf * vc);
     if (vf > 1e-15 && mf > 0 && mc > 0)
         st->lin_slope = (cov / (mf * mc)) / (vf / (mf * mf));   /* relative c on relative f */
+}
+
+void count_transitions(trans_counts *tc, const population *children, const population *parents)
+{
+    for (int i = 0; i < parents->N; ++i)
+        ++tc->occupancy[parents->ind[i].dist];
+    for (int i = 0; i < children->N; ++i) {
+        const indiv *c = &children->ind[i];
+        int a = parents->ind[c->parent1].dist;
+        if (c->parent2 >= 0) {
+            ++tc->recomb[a][c->dist];
+            ++tc->recomb[parents->ind[c->parent2].dist][c->dist];
+        } else {
+            ++tc->clonal[a][c->dist];
+        }
+    }
+    ++tc->generations;
+}
+
+static void write_transitions(FILE *f, const trans_counts *tc, const params *P, const double *lut)
+{
+    fprintf(f, "kind\tparent_distance\tparent_fitness\tcount");
+    for (int b = 0; b <= P->key_genes; ++b) fprintf(f, "\td%d", b);
+    fputc('\n', f);
+    for (int kind = 0; kind < 3; ++kind)
+        for (int a = 0; a <= P->key_genes; ++a) {
+            const long long *row = kind == 0 ? tc->clonal[a] : tc->recomb[a];
+            long long n = 0;
+            if (kind == 2) n = tc->occupancy[a];
+            else for (int b = 0; b <= P->key_genes; ++b) n += row[b];
+            fprintf(f, "%s\t%d\t%.10g\t%lld", kind == 0 ? "clonal" : kind == 1 ? "recombinant" : "occupancy",
+                    a, lut[a], n);
+            for (int b = 0; b <= P->key_genes; ++b) {
+                if (kind == 2) fprintf(f, "\tNA");
+                else fprintf(f, "\t%lld", row[b]);
+            }
+            fputc('\n', f);
+        }
+}
+
+double offspring_distribution(const indiv *parents, const double *cum, int N, int i, int M,
+                              const params *P, const double *lut, gsl_rng *r, double *hist)
+{
+    double sum = 0.0;
+    for (int d = 0; d <= P->key_genes; ++d) hist[d] = 0.0;
+    for (int m = 0; m < M; ++m) {
+        indiv ch = parents[i];
+        if (P->recomb > 0.0 && gsl_rng_uniform(r) < P->recomb) {
+            int j = pick_weighted(cum, N, gsl_rng_uniform(r) * cum[N - 1]);
+            /* first or second parent with equal probability */
+            if (gsl_rng_uniform(r) < 0.5) recombine(&ch, &parents[i], &parents[j], P, r);
+            else                          recombine(&ch, &parents[j], &parents[i], P, r);
+        }
+        mutate(&ch, P, r, (int)gsl_ran_poisson(r, P->mu));
+        evaluate(&ch, P, lut);
+        sum += ch.fitness;
+        hist[ch.dist] += 1.0 / M;
+    }
+    return sum / M;
+}
+
+/* Lags 1, 2, 5, 10, 20, 50, ... below K, then K itself. */
+static int lineage_lags(int K, int *lags)
+{
+    static const int step[] = {1, 2, 5};
+    int n = 0;
+    for (long dec = 1; dec < K; dec *= 10)
+        for (int j = 0; j < 3; ++j)
+            if (step[j] * dec < K) lags[n++] = (int)(step[j] * dec);
+    lags[n++] = K;
+    return n;
+}
+
+static void write_lineage_header(FILE *f, const params *P)
+{
+    int lags[32], nl = lineage_lags(P->lineage, lags);
+    fprintf(f, "cohort\tindividual\tparent1\tparent2\tdistance\tfitness\tneigh_mean_fitness\tp_better\tp_neutral\tp_worse\t"
+               "offspring_mean_fitness");
+    for (int d = 0; d <= P->key_genes; ++d) fprintf(f, "\toff_d%d", d);
+    for (int l = 0; l < nl; ++l) fprintf(f, "\tc%d", lags[l]);
+    fputc('\n', f);
+}
+
+/* One line per individual of the generation K back. Returns -1 if out of memory. */
+static int write_lineage(FILE *f, pedigree *pd, const params *P, long gen, const double *lut, gsl_rng *r)
+{
+    int lags[32], nl = lineage_lags(P->lineage, lags);
+    if (pd->filled <= pd->K) return 0;
+    int s = (int)((pd->filled - 1 - pd->K) % (pd->K + 1));
+    int n = pd->N[s];
+    const indiv *x = pd->ind + (size_t)s * pd->cap;
+    double *cum = malloc((size_t)n * sizeof(double));
+    double *c = malloc((size_t)nl * n * sizeof(double));
+    if (!cum || !c) { free(cum); free(c); return -1; }
+    double tot = 0.0;
+    for (int i = 0; i < n; ++i) cum[i] = (tot += x[i].fitness);
+    for (int l = 0; l < nl; ++l)
+        memcpy(c + (size_t)l * n, pedigree_contributions(pd, pd->K, lags[l]), (size_t)n * sizeof(double));
+    for (int i = 0; i < n; ++i) {
+        double b, nt, w, q, h[MAX_GENES + 1];
+        neighbourhood(&x[i], P, lut, &b, &nt, &w, &q);
+        double m = offspring_distribution(x, cum, n, i, P->lineage_out, P, lut, r, h);
+        fprintf(f, "%ld\t%d\t%d\t%d\t%d\t%.8g\t%.8g\t%.6g\t%.6g\t%.6g\t%.8g", gen - pd->K, i, x[i].parent1, x[i].parent2, x[i].dist,
+                x[i].fitness, q, b, nt, w, m);
+        for (int d = 0; d <= P->key_genes; ++d) fprintf(f, "\t%.6g", h[d]);
+        for (int l = 0; l < nl; ++l) fprintf(f, "\t%.8g", c[(size_t)l * n + i]);
+        fputc('\n', f);
+    }
+    free(cum); free(c);
+    return 0;
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf)
@@ -353,8 +473,11 @@ static int max_population_size(const params *P)
     return m;
 }
 
-long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err, size_t errlen)
+long run_simulation(const params *P0, const outputs *out, char *err, size_t errlen)
 {
+    FILE *stats_out = out->stats, *pop_out = out->pop;
+    trans_counts tc;
+    memset(&tc, 0, sizeof tc);
     params Q = *P0;            /* the target changes in a changing environment */
     const params *P = &Q;
     gsl_rng *r = gsl_rng_alloc(gsl_rng_mt19937);
@@ -363,6 +486,8 @@ long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err,
     pedigree pd = {0};
     gsl_rng *rob = gsl_rng_alloc(gsl_rng_mt19937);
     gsl_rng *neigh = gsl_rng_alloc(gsl_rng_mt19937);
+    gsl_rng *lin = gsl_rng_alloc(gsl_rng_mt19937);   /* simulated offspring of ancestors */
+    gsl_rng_set(lin, P->seed ^ 0x27D4EB2F165667C5ul);
     gsl_rng_set(r, P->seed);
     gsl_rng_set(rob, P->seed ^ 0x9E3779B97F4A7C15ul);
     gsl_rng_set(neigh, P->seed ^ 0xC2B2AE3D27D4EB4Ful);
@@ -387,7 +512,7 @@ long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err,
     for (int i = 0; i < a.N; ++i)
         evaluate(&a.ind[i], P, lut);
     if (P->lineage > 0) {
-        if (pedigree_init(&pd, P->lineage, cap) != 0) {
+        if (pedigree_init(&pd, P->lineage, cap, P->lineage_out > 0) != 0) {
             snprintf(err, errlen, "out of memory (pedigree)");
             goto done;
         }
@@ -403,6 +528,7 @@ long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err,
 
     if (stats_out) write_stats_header(stats_out);
     if (pop_out) write_pop_header(pop_out, P);
+    if (out->lineage && P->lineage_out > 0) write_lineage_header(out->lineage, P);
 
     for (;;) {
         int last_line = 0;
@@ -416,6 +542,11 @@ long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err,
             compute_stats(cur, gen > 0 ? nxt : NULL, P, gen, rob, neigh, lut, &st);
             if (P->lineage > 0) pedigree_stats(&pd, &st);
             write_stats(stats_out, &st, selection, P->n);
+        }
+        if (out->lineage && P->lineage_out > 0 && (gen % P->freq == 0 || last_line) &&
+            write_lineage(out->lineage, &pd, P, gen, lut, lin) != 0) {
+            snprintf(err, errlen, "out of memory (lineage table)");
+            goto done;
         }
         if (pop_out && P->dump_freq > 0 && (gen % P->dump_freq == 0 || last_line))
             write_pop(pop_out, cur, P, gen);
@@ -441,9 +572,11 @@ long run_simulation(const params *P0, FILE *stats_out, FILE *pop_out, char *err,
             nxt->N = P->events[next_event++].size;
 
         reproduce(cur, nxt, P, selection, r, lut, cum);
+        if (P->trans_from >= 0 && gen >= P->trans_from) count_transitions(&tc, nxt, cur);
         population *tmp = cur; cur = nxt; nxt = tmp;
         if (P->lineage > 0) pedigree_record(&pd, cur);
     }
+    if (out->trans && P->trans_from >= 0) write_transitions(out->trans, &tc, P, lut);
     last = gen;
 
 done:
@@ -454,6 +587,7 @@ done:
     gsl_rng_free(rob);
     gsl_rng_free(neigh);
     gsl_rng_free(env);
+    gsl_rng_free(lin);
     pedigree_free(&pd);
     return last;
 }
