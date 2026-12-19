@@ -1,0 +1,115 @@
+
+=== N1000_mu2_none: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.016 1.028 1.050 1.065 1.073 1.075 1.075
+   class-only   1.016 1.027 1.048 1.061 1.067 1.068 1.068
+   FK genotype  1.016 1.027 1.050 1.068 1.080 1.098 1.130
+   FK normalised1.015 1.025 1.046 1.061 1.069 1.070 1.071
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.823 0.681 0.390 0.182 0.072 0.040 0.041
+   class-only   0.832 0.691 0.412 0.220 0.143 0.136 0.136
+   FK genotype  0.832 0.691 0.407 0.191 0.081 0.056 0.050
+   FK normalised0.831 0.690 0.405 0.190 0.080 0.055 0.048
+ class 2: lag 1  2  5  10  20  50  100
+   observed     0.642 0.442 0.152 0.012 0.000 0.000 0.000
+   class-only   0.681 0.472 0.208 0.121 0.101 0.099 0.099
+   FK genotype  0.681 0.497 0.260 0.154 0.106 0.077 0.060
+   FK normalised0.681 0.497 0.261 0.157 0.111 0.084 0.066
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 2.44+-0.30  k10 4.12+-0.72  k20 6.33+-1.35  k50 9.67+-2.32  k100 12.30+-3.34
+ C. class 1, k=inf: quenched-reversion formula 0.088; same formula with pooled (annealed) rates 0.122
+
+=== N1000_mu0.5_none: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.004 1.008 1.014 1.018 1.020 1.020 1.021
+   class-only   1.004 1.007 1.013 1.018 1.020 1.021 1.022
+   FK genotype  1.004 1.007 1.013 1.018 1.019 1.019 1.015
+   FK normalised1.004 1.007 1.012 1.017 1.019 1.019 1.019
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.821 0.683 0.376 0.176 0.081 0.060 0.037
+   class-only   0.822 0.676 0.383 0.168 0.069 0.056 0.056
+   FK genotype  0.822 0.676 0.381 0.163 0.056 0.033 0.028
+   FK normalised0.822 0.675 0.381 0.163 0.056 0.033 0.028
+ class 2: lag 1  2  5  10  20  50  100
+   observed     0.609 0.174 0.000 0.000 0.000 0.000 0.000
+   class-only   0.673 0.459 0.169 0.070 0.051 0.050 0.050
+   FK genotype  0.673 0.450 0.145 0.039 0.016 0.009 0.006
+   FK normalised0.673 0.450 0.146 0.039 0.016 0.009 0.006
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 2.60+-0.42  k10 5.03+-0.83  k20 8.97+-1.53  k50 16.08+-3.53  k100 21.60+-5.51
+ C. class 1, k=inf: quenched-reversion formula 0.051; same formula with pooled (annealed) rates 0.058
+
+=== N1000_mu2_free: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.014 1.022 1.031 1.033 1.033 1.033 1.033
+   class-only   1.015 1.022 1.031 1.033 1.033 1.033 1.034
+   FK genotype  1.015 1.023 1.033 1.039 1.047 1.070 1.115
+   FK normalised1.014 1.021 1.030 1.032 1.032 1.032 1.032
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.834 0.727 0.604 0.571 0.570 0.571 0.571
+   class-only   0.831 0.726 0.606 0.577 0.576 0.576 0.576
+   FK genotype  0.831 0.727 0.604 0.574 0.574 0.587 0.613
+   FK normalised0.830 0.726 0.602 0.570 0.566 0.566 0.567
+ class 2: lag 1  2  5  10  20  50  100
+   observed     0.656 0.512 0.355 0.324 0.333 0.335 0.335
+   class-only   0.680 0.531 0.416 0.399 0.398 0.398 0.398
+   FK genotype  0.680 0.544 0.435 0.416 0.417 0.427 0.446
+   FK normalised0.680 0.543 0.434 0.413 0.411 0.410 0.409
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 1.90+-0.18  k10 2.34+-0.30  k20 2.47+-0.29  k50 2.46+-0.27  k100 2.62+-0.26
+ C. class 1, k=inf: quenched-reversion formula 0.573; same formula with pooled (annealed) rates 0.582
+
+=== N1000_mu2_crossover: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.014 1.022 1.031 1.033 1.033 1.033 1.033
+   class-only   1.014 1.022 1.030 1.032 1.032 1.032 1.032
+   FK genotype  1.014 1.022 1.031 1.033 1.032 1.027 1.023
+   FK normalised1.014 1.021 1.030 1.032 1.032 1.032 1.032
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.826 0.722 0.598 0.560 0.562 0.561 0.561
+   class-only   0.831 0.726 0.606 0.578 0.576 0.576 0.576
+   FK genotype  0.831 0.726 0.601 0.566 0.562 0.560 0.558
+   FK normalised0.830 0.726 0.600 0.566 0.563 0.563 0.563
+ class 2: lag 1  2  5  10  20  50  100
+   observed     0.700 0.533 0.443 0.389 0.382 0.380 0.380
+   class-only   0.680 0.533 0.422 0.406 0.405 0.404 0.404
+   FK genotype  0.680 0.531 0.401 0.376 0.373 0.372 0.372
+   FK normalised0.680 0.531 0.401 0.375 0.373 0.372 0.372
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 1.99+-0.18  k10 2.44+-0.25  k20 2.57+-0.28  k50 2.62+-0.29  k100 2.68+-0.50
+ C. class 1, k=inf: quenched-reversion formula 0.567; same formula with pooled (annealed) rates 0.575
+
+=== N1000_mu0.5_free: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.004 1.006 1.008 1.009 1.009 1.009 1.009
+   class-only   1.004 1.006 1.008 1.009 1.009 1.009 1.009
+   FK genotype  1.004 1.006 1.008 1.009 1.009 1.011 1.016
+   FK normalised1.003 1.005 1.008 1.008 1.008 1.008 1.008
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.832 0.719 0.605 0.573 0.574 0.574 0.574
+   class-only   0.822 0.717 0.598 0.572 0.570 0.570 0.570
+   FK genotype  0.822 0.717 0.596 0.564 0.561 0.562 0.565
+   FK normalised0.822 0.717 0.595 0.563 0.560 0.561 0.561
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 1.88+-0.21  k10 2.36+-0.31  k20 2.44+-0.37  k50 2.41+-0.40  k100 2.34+-0.67
+ C. class 1, k=inf: quenched-reversion formula 0.563; same formula with pooled (annealed) rates 0.570
+
+=== N1000_mu0.5_crossover: 10 runs
+ class 0: lag 1  2  5  10  20  50  100
+   observed     1.004 1.006 1.009 1.009 1.009 1.009 1.009
+   class-only   1.004 1.006 1.008 1.009 1.009 1.009 1.009
+   FK genotype  1.004 1.006 1.008 1.009 1.009 1.013 1.021
+   FK normalised1.004 1.006 1.008 1.008 1.008 1.008 1.008
+ class 1: lag 1  2  5  10  20  50  100
+   observed     0.832 0.725 0.596 0.561 0.561 0.560 0.560
+   class-only   0.822 0.716 0.597 0.570 0.568 0.569 0.569
+   FK genotype  0.822 0.717 0.597 0.566 0.564 0.565 0.569
+   FK normalised0.822 0.717 0.597 0.566 0.563 0.563 0.562
+ class 2: lag 1  2  5  10  20  50  100
+   observed     0.680 0.540 0.369 0.214 0.194 0.200 0.200
+   class-only   0.673 0.538 0.449 0.439 0.439 0.439 0.440
+   FK genotype  0.673 0.544 0.463 0.449 0.441 0.421 0.394
+   FK normalised0.673 0.545 0.466 0.455 0.454 0.452 0.454
+ B. theoretical within-class-0 slope (FK c_k on one-step predictor), mean +- sd over runs
+   k1 nan+-nan  k2 1.00+-0.00  k5 1.96+-0.21  k10 2.45+-0.34  k20 2.59+-0.35  k50 2.62+-0.36  k100 2.71+-0.49
+ C. class 1, k=inf: quenched-reversion formula 0.568; same formula with pooled (annealed) rates 0.576

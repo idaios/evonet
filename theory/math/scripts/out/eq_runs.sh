@@ -1,0 +1,4 @@
+nice -n 10 /tmp/claude-1000/s/172599738201/scratchpad/mathA/build/evonet -n 10 -bits 10 -target 1100110011 -s 5 -p 1 -N 50 -init_file init50.txt -neigh 10 -null_walk 10000 -freq 2000 -mu 0.002 -generations 2000000 -seed 1 -out u002
+nice -n 10 /tmp/claude-1000/s/172599738201/scratchpad/mathA/build/evonet -n 10 -bits 10 -target 1100110011 -s 5 -p 1 -N 50 -init_file init50.txt -neigh 10 -null_walk 10000 -freq 2000 -mu 0.02 -generations 600000 -seed 2 -out u02
+nice -n 10 /tmp/claude-1000/s/172599738201/scratchpad/mathA/build/evonet -n 10 -bits 10 -target 1100110011 -s 5 -p 1 -N 50 -init_file init50.txt -neigh 10 -null_walk 10000 -freq 2000 -mu 0.2 -generations 200000 -seed 3 -out u2
+nice -n 10 /tmp/claude-1000/s/172599738201/scratchpad/mathA/build/evonet -n 10 -bits 10 -target 1100110011 -s 5 -p 1 -N 50 -init_file init50.txt -neigh 10 -null_walk 10000 -freq 2000 -mu 0.02 -recomb 0.5 -recomb_mode crossover -generations 600000 -seed 4 -out u02x

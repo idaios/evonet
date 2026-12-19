@@ -49,6 +49,9 @@ check '[ "$(wc -l < run.stats.tsv)" -eq 6 ]' "stats lines for gens 0,5,10,15,20 
 check '[ "$(wc -l < run.pop.tsv)" -eq 151 ]' "population dump for gens 0,10,20 (3 x 50 + header)"
 check 'grep -q "^final_generation	20$" run.info.txt' "final generation recorded"
 check 'grep -q "^seed	3$" run.info.txt' "seed recorded"
+check 'awk -F"\t" "NR==1{for(i=1;i<=NF;i++) if(\$i==\"rob_same_topology\") c=i} NR>1{if(!(\$c>=0 && \$c<=1)) bad=1} END{exit !(c && !bad)}" run.stats.tsv' "rob_same_topology is a fraction with -rob"
+ok "$BIN" -N 20 -generations 2 -seed 3 -out norob
+check 'awk -F"\t" "NR==1{for(i=1;i<=NF;i++) if(\$i==\"rob_same_topology\") c=i} NR>1{if(\$c!=\"NA\") bad=1} END{exit !(c && !bad)}" norob.stats.tsv' "rob_same_topology is NA without -rob"
 
 # same seed -> same output; no seed -> recorded seed reproduces the run
 ok "$BIN" -N 50 -generations 20 -seed 3 -out run2 -dump_freq 10 -rob 1 -freq 5

@@ -187,6 +187,7 @@ typedef struct {
     double mean_open_nonkey;
     double rob_same_pheno; /* fraction of mutants with unchanged attractor (NaN if off) */
     double rob_mean_fit_ratio;
+    double rob_same_topology; /* fraction of mutants whose interaction-sign matrix is unchanged (NaN if off) */
     double neigh_better, neigh_neutral, neigh_worse;  /* NaN if off */
     double neigh_mean_fit; /* expected fitness of a random single mutant */
     double frac_recomb;    /* fraction of offspring with two parents */

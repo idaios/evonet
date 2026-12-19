@@ -724,6 +724,54 @@ static void test_transmission(void)
         gsl_rng_free(r);
     }
 
+    /* the same, parent by parent: the aggregate above cannot see an error that
+     * moves offspring between parents (e.g. a focal parent always placed first
+     * in crossover). Each parent's realised offspring, a recombinant counting
+     * half for each parent, must match its own predicted distribution. */
+    for (int mode = 0; mode < 3; ++mode) {
+        params P = base_params(6);
+        P.bits = 4; P.target = 0x2B; P.s = 3; P.p = 1; P.mu = 1.5; P.p_ctrl = 0.05;
+        P.recomb = mode == 0 ? 0.0 : 0.7;
+        P.recomb_mode = mode == 2 ? RECOMB_CROSSOVER : RECOMB_FREE;
+        enum { NP = 8, NC = 400000, NS = 200000 };
+        double lut[MAX_GENES + 1], cum[NP], h[MAX_GENES + 1];
+        fitness_table(&P, lut);
+        gsl_rng *r = rng(99 + mode);
+        population par = {NP, calloc(NP, sizeof(indiv))}, ch = {NC, calloc(NC, sizeof(indiv))};
+        for (int i = 0; i < NP; ++i) {
+            for (int g = 0; g < P.n; ++g) {
+                par.ind[i].r1[g] = (uint32_t)gsl_rng_uniform_int(r, 16);
+                par.ind[i].r2[g] = (uint32_t)gsl_rng_uniform_int(r, 16);
+            }
+            evaluate(&par.ind[i], &P, lut);
+        }
+        reproduce(&par, &ch, &P, 1, r, lut, cum);
+        static double obs[NP][MAX_GENES + 1];
+        double wt[NP] = {0};
+        memset(obs, 0, sizeof obs);
+        for (int c = 0; c < NC; ++c) {
+            const indiv *x = &ch.ind[c];
+            double share = x->parent2 < 0 ? 1.0 : 0.5;
+            obs[x->parent1][x->dist] += share; wt[x->parent1] += share;
+            if (x->parent2 >= 0) { obs[x->parent2][x->dist] += share; wt[x->parent2] += share; }
+        }
+        double maxz = 0;
+        for (int i = 0; i < NP; ++i) {
+            if (wt[i] < 1000) continue;
+            offspring_distribution(par.ind, cum, NP, i, NS, &P, lut, r, h);
+            for (int d = 0; d <= P.key_genes; ++d) {
+                if (h[d] < 0.002) continue;
+                /* recombinant half-weights inflate the variance by at most 2 */
+                double se = sqrt(2 * h[d] * (1 - h[d]) * (1 / wt[i] + 1.0 / NS));
+                double z = fabs(obs[i][d] / wt[i] - h[d]) / se;
+                if (z > maxz) maxz = z;
+            }
+        }
+        CHECK(maxz < 5, "mode %d: per-parent offspring classes off by %.1f standard errors", mode, maxz);
+        free(par.ind); free(ch.ind);
+        gsl_rng_free(r);
+    }
+
     /* contributions at any lag sum to the population size; lag 0 is all ones */
     params P = base_params(6);
     P.N = 60; P.recomb = 0.5; P.mu = 0.3;

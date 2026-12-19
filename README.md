@@ -99,11 +99,12 @@ rob_same_phenotype, rob_fitness_ratio, neigh_better, neigh_neutral, neigh_worse,
 frac_recombinant, po_slope, po_slope_recombinant, recomb_fitness_ratio,
 neigh_mean_fitness, null_better, null_neutral, null_worse, null_mean_fitness, lineage_cor,
 lineage_slope, lineage_frac, adj_ratio, po_slope_clonal, sel_diff, trans_loss, neigh2_better, neigh2_staged, null2_better,
-null2_staged, target`. Columns that don't apply are `NA`.
+null2_staged, rob_same_topology, target`. Columns that don't apply are `NA`.
 
 - `mean_open_nonkey` counts genes outside the key set that are on.
-- The two robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
-  unchanged, and the mean mutant/parent fitness ratio.
+- The robustness columns (`-rob K`) give the fraction of K-mutants whose attractor is
+  unchanged, the mean mutant/parent fitness ratio, and (`rob_same_topology`) the fraction
+  whose interaction-sign matrix is unchanged (the topology robustness of EvoNET 2024, Fig. 4).
 - The three `neigh_*` columns (`-neigh K`) describe the single-mutant neighbourhood of K
   random individuals (everyone if K ≥ N). Every possible single-bit mutant is developed and
   weighted by its probability under the mutation model. The columns give the probability

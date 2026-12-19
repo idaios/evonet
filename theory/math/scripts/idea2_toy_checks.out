@@ -1,0 +1,37 @@
+== 1. clonal: RV = w * x, reversible spine (L = 8 sites, random landscape)
+   |M - expm(mu(K-I))|max = 4.440892098500626e-16
+   max |v / (w x) - const| / const = 8.926604634967587e-13
+   row sums of spine chain - 1: 1.0635936575909e-13 ; reversibility |alpha_g P_gh - alpha_h P_hg|max = 1.441988889405721e-17
+
+== 2. aggregation (lumping) of fitness classes, quenched reversion
+   lambda: genotype 0.952633  lumped 0.952633;  class freqs 0.7387 vs 0.7387
+   RV of class 1 / class 0: true (class mean) 0.1420   lumped 0.2106
+   formula v1/v0: quenched E[a r/(1-a(1-r))] = 0.1420 ; annealed a rbar/(1-a(1-rbar)) = 0.2106
+   spectral gap of the spine chain: genotype 0.1806 <= collapsed 0.4288
+
+== 3. Haldane-Muller time course: closed form vs exact infinite population
+   mu=0.5: t=  1 share(mild) exact 0.5000  closed form 0.5000  exact w/o back mutation 0.5000
+   mu=0.5: t=  5 share(mild) exact 0.5263  closed form 0.5264  exact w/o back mutation 0.5264
+   mu=0.5: t= 20 share(mild) exact 0.5487  closed form 0.5456  exact w/o back mutation 0.5471
+   mu=0.5: t= 50 share(mild) exact 0.3428  closed form 0.3200  exact w/o back mutation 0.3262
+   mu=0.5: t=100 share(mild) exact 0.0579  closed form 0.0426  exact w/o back mutation 0.0445
+   mu=0.5: long-run growth exact ln(lam_A/lam_B) = -0.04477; Haldane-Muller U_B - U_A = -0.05000
+   mu=2.0: t=  1 share(mild) exact 0.5000  closed form 0.5000  exact w/o back mutation 0.5000
+   mu=2.0: t=  5 share(mild) exact 0.6035  closed form 0.6040  exact w/o back mutation 0.6043
+   mu=2.0: t= 20 share(mild) exact 0.7156  closed form 0.6753  exact w/o back mutation 0.6958
+   mu=2.0: t= 50 share(mild) exact 0.1897  closed form 0.0467  exact w/o back mutation 0.0725
+   mu=2.0: t=100 share(mild) exact 0.0005  closed form 0.0000  exact w/o back mutation 0.0000
+   mu=2.0: long-run growth exact ln(lam_A/lam_B) = -0.12654; Haldane-Muller U_B - U_A = -0.20000
+   equal U, no back mutation: exact L(400) = 0.9244; predicted U[E(1-s)/s]_A - [..]_B = 0.9000  (finite: mild wins by a head start, not a growth rate)
+
+== 4. recombination eigenvalues kappa(A) (prob. that all genes of A come from the focal)
+   A=[3]: free 0.5000  crossover 0.5000  formula 1/2 - span/(2(n-1)) = 0.5000
+   A=[0]: free 0.5000  crossover 0.5000  formula 1/2 - span/(2(n-1)) = 0.5000
+   A=[9]: free 0.5000  crossover 0.5000  formula 1/2 - span/(2(n-1)) = 0.5000
+   A=[2, 3]: free 0.2500  crossover 0.4444  formula 1/2 - span/(2(n-1)) = 0.4444
+   A=[0, 9]: free 0.2500  crossover 0.0000  formula 1/2 - span/(2(n-1)) = 0.0000
+   A=[1, 4]: free 0.2500  crossover 0.3333  formula 1/2 - span/(2(n-1)) = 0.3333
+   A=[1, 2, 3]: free 0.1250  crossover 0.3889  formula 1/2 - span/(2(n-1)) = 0.3889
+   mean over gene pairs: free 0.2500, crossover 0.2963
+   Monte Carlo E[f(child)]/f(g) for pure (2,7) interaction, free: 0.247 (theory 0.250)
+   Monte Carlo E[f(child)]/f(g) for pure (2,7) interaction, cross: 0.225 (theory 0.222)

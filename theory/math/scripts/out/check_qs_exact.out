@@ -1,0 +1,16 @@
+1. max |expm(U(K-I)) - independent-site kernel| = 8.881784197001252e-16
+
+2. exact effective kernel
+  U=0.05: |x_S - Perron(H)|_1 = 4.94e-14;  rho(H) = 0.974051, lambda/w0 = 0.974051;  E_x[h] = 0.974051 >= mean_S h = 0.970202
+  U=0.3: |x_S - Perron(H)|_1 = 3.09e-15;  rho(H) = 0.887512, lambda/w0 = 0.887512;  E_x[h] = 0.887512 >= mean_S h = 0.878971
+  U=1.0: |x_S - Perron(H)|_1 = 2.42e-15;  rho(H) = 0.806731, lambda/w0 = 0.806731;  E_x[h] = 0.806731 >= mean_S h = 0.801546
+
+3. first-order expansions (L1 error of x_S)
+       U     order0      draft  corrected     r0     rd     rc
+  0.0800   2.70e-01   7.91e-02   6.95e-02 
+  0.0400   1.58e-01   3.04e-02   2.18e-02   1.71   2.60   3.19 
+  0.0200   8.58e-02   1.32e-02   6.26e-03   1.84   2.31   3.48 
+  0.0100   4.48e-02   6.26e-03   1.69e-03   1.91   2.11   3.71 
+  0.0050   2.29e-02   3.11e-03   4.39e-04   1.95   2.01   3.85 
+
+  U=0.05: E_x[nu] = 0.4294 vs mean_S nu = 0.3454 (order-0 limit mu_1(K_SS) = 0.4454);  E_x[q] = 0.7942 vs 0.7622

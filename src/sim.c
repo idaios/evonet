@@ -94,23 +94,34 @@ void compute_stats(const population *pop, const population *parents, const param
 
     st->rob_same_pheno = NAN;
     st->rob_mean_fit_ratio = NAN;
+    st->rob_same_topology = NAN;
     if (P->rob_mutations > 0 && rob_rng) {
         /* Mutational robustness: every individual receives exactly
          * rob_mutations mutations (separate RNG stream, so probing does not
          * alter the evolutionary trajectory) and is re-developed. */
-        int same = 0, n_ratio = 0;
+        int same = 0, same_topo = 0, n_ratio = 0;
         double ratio = 0.0;
         for (int i = 0; i < pop->N; ++i) {
             indiv m = pop->ind[i];
             mutate(&m, P, rob_rng, P->rob_mutations);
             evaluate(&m, P, lut);
             if (m.pheno == pop->ind[i].pheno && m.period == pop->ind[i].period) ++same;
+            /* topology robustness (EvoNET 2024, Fig. 4): every interaction keeps its sign */
+            int topo = 1;
+            for (int a = 0; a < P->n && topo; ++a)
+                for (int b = 0; b < P->n; ++b) {
+                    int w0 = interaction(pop->ind[i].r1[a], pop->ind[i].r2[b]);
+                    int w1 = interaction(m.r1[a], m.r2[b]);
+                    if ((w0 > 0) - (w0 < 0) != (w1 > 0) - (w1 < 0)) { topo = 0; break; }
+                }
+            same_topo += topo;
             if (pop->ind[i].fitness > 0.0) {   /* fitness can underflow to 0 for tiny s */
                 ratio += m.fitness / pop->ind[i].fitness;
                 ++n_ratio;
             }
         }
         st->rob_same_pheno = (double)same / pop->N;
+        st->rob_same_topology = (double)same_topo / pop->N;
         st->rob_mean_fit_ratio = n_ratio ? ratio / n_ratio : NAN;
     }
 
@@ -191,7 +202,7 @@ static void write_stats_header(FILE *f)
                "frac_recombinant\tpo_slope\tpo_slope_recombinant\trecomb_fitness_ratio\t"
                "neigh_mean_fitness\tnull_better\tnull_neutral\tnull_worse\tnull_mean_fitness\t"
                "lineage_cor\tlineage_slope\tlineage_frac\tadj_ratio\tpo_slope_clonal\tsel_diff\t"
-               "trans_loss\tneigh2_better\tneigh2_staged\tnull2_better\tnull2_staged\ttarget\n");
+               "trans_loss\tneigh2_better\tneigh2_staged\tnull2_better\tnull2_staged\trob_same_topology\ttarget\n");
 }
 
 static void bits_to_string(uint32_t v, int n, char *buf);
@@ -206,7 +217,8 @@ static void write_stats(FILE *f, const gen_stats *st, int selection, int n)
                      st->recomb_fit_ratio, st->neigh_mean_fit, st->null_better, st->null_neutral,
                      st->null_worse, st->null_mean_fit, st->lin_cor, st->lin_slope, st->lin_frac,
                      st->adj_ratio, st->po_slope_clonal, st->sel_diff, st->trans_loss,
-                     st->neigh2_better, st->neigh2_staged, st->null2_better, st->null2_staged};
+                     st->neigh2_better, st->neigh2_staged, st->null2_better, st->null2_staged,
+                     st->rob_same_topology};
     int nrest = (int)(sizeof rest / sizeof rest[0]);
     for (int i = 0; i < nrest; ++i) {
         if (isnan(rest[i])) fprintf(f, "NA");

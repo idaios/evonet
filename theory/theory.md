@@ -1,610 +1,508 @@
 # Theory for evonet: neighbourhoods, transmission of fitness, and the genotype–phenotype map
 
-Working notes for the second paper. Status of each result:
-**[derived]** = derivation below, under the stated assumptions;
-**[checked]** = also verified numerically (script named);
-**[conjecture]** = argument only, to be derived properly or tested.
-References marked *(to verify)* have not yet been checked against the literature.
+Working notes for the second paper, revised in December 2026 after two independent reviews (theory;
+simulation and statistics) and three mathematical notes:
+
+* `math/idea1_neighbourhoods.md` (idea 1; proofs of Theorems 1–5, Propositions 3.1–7);
+* `math/idea2_transmission.md` (idea 2; the spine formula, Theorems 1–7);
+* `math/network_dynamics.md` (the genotype–phenotype map, the DFE, epistasis, recombination load).
+
+This file states the results, what has been checked, and what has not. Proofs are in the notes.
+Status labels:
+
+* **[derived]**: derivation in this file or a note, under the stated assumptions;
+* **[checked]**: also verified numerically (script or experiment named);
+* **[partly checked]**: some predictions hold, others fail or are untested (stated);
+* **[conjecture]**: argument only.
+
+Corrections made in this revision are marked *(revised)*.
 
 ## 0. Setting and notation
 
-* Haploid Wright–Fisher population of constant size $N$. Genotype $g \in \{0,1\}^L$;
-  in evonet $L = 2 n b$ ($n$ genes, two regions of $b$ bits each).
-* Development $g \mapsto$ attractor $\mapsto$ fitness $w(g)$.
-* Mutation: each offspring receives $\text{Poisson}(U)$ point mutations. A single
-  mutation moves $g \to g'$ with probability $K(g,g')$. In evonet every bit has a fixed
-  flip probability, independent of its current value, so **$K$ is symmetric**:
-  $K(g,g') = K(g',g)$. Per-generation kernel, for small $U$: $M = (1-u)I + uK$ with
-  $u \approx U$.
-* Neighbourhood quantities of a genotype (all measured by `-neigh`):
+* Haploid Wright–Fisher population of constant size $N$. Genotype $g \in \{0,1\}^L$; in evonet
+  $L = 2nb$ ($n$ genes, two regions of $b$ bits each).
+* Development $g \mapsto$ attractor $\mapsto$ fitness $w(g) = \exp(-d^p/s)$, where $d$ is the number of
+  key genes whose state differs from the target.
+* Mutation *(revised)*: each offspring receives $\text{Poisson}(U)$ flips (in evonet $U = \mu$, `population.c`).
+  A single flip moves $g \to g'$ with probability $K(g,g')$. Each bit has a fixed flip probability,
+  independent of its value, so $K$ is symmetric; the sites are *unequally* weighted (control bits have weight
+  $p_\text{ctrl}$). The per-generation kernel is $M = e^{U(K-I)}$, not $(1-U)I + UK$. The two agree only to first
+  order in $U$, which matters for Result 1b.
+* Neighbourhood quantities (measured by `-neigh`):
   * neutrality $\nu(g) = \sum_{g'} K(g,g')\,\mathbf 1[w(g') = w(g)]$;
-  * **neighbourhood quality** $q(g) = \sum_{g'} K(g,g')\,w(g')$, the expected fitness of
-    a random single mutant (`neigh_mean_fitness`). This is the user's notion: a
-    neighbourhood can be better than another without containing fitter genotypes.
+  * neighbourhood quality $q(g) = \sum_{g'} K(g,g')\,w(g')$, the expected fitness of a random single
+    mutant (`neigh_mean_fitness`). A neighbourhood can be better than another without containing fitter
+    genotypes (the definition of idea 1).
 
-## 1. The genotype–phenotype map: neutrality grows with region length
+## 1. The genotype–phenotype map
 
-**Result 0 [derived, heuristic; checked].** For random networks, the probability that a
-random binding-bit mutation changes fitness scales as $c/(b-1)$, with $c$ of order
-$\sqrt n$ and only weakly dependent on $b$.
+**Result 0 [derived, heuristic; checked for $n = 10$].** For random networks, the probability that a random
+binding-bit mutation changes fitness falls roughly as $c/(b-1)$.
 
-*Argument.* $W_{ij} = \pm\,\text{popcount}$ of shared binding bits. For random regions,
-$|W_{ij}| \sim \text{Bin}(b-1, 1/4)$, so the input sum of gene $i$,
-$h_i = \sum_j W_{ij}s_j$, has a standard deviation of order $\sqrt{n}\,(b-1)/4$. One bit
-flip changes $h_i$ by $O(1)$ for each affected partner. The phenotype changes only if
-some $h_i$ crosses 0. That has probability (density of $h_i$ at 0) × (size of the
-change) $= O\!\big(1/(b-1)\big)$.
+*Argument.* $W_{ij} = \pm$ popcount of shared binding bits, so the input sum of gene $i$ has a standard deviation
+of order $\sqrt n\,(b-1)/4$, while one flip changes it by $O(1)$. The phenotype changes only if an input sum crosses
+0, with probability $O(1/(b-1))$. `math/network_dynamics.md` (Theorem 7, attractor margins) gives the mechanism.
 
-*Check.* evonet, $n = 10$, 400 random genotypes per value of $b$, `-generations 0 -neigh 400 -p_ctrl 0`:
+*Check.* evonet, $n = 10$, 400 random genotypes per $b$, `-generations 0 -neigh 400 -p_ctrl 0`:
 
 | $b$ | 3 | 4 | 6 | 8 | 11 | 16 | 21 | 31 |
 |---|---|---|---|---|---|---|---|---|
 | P(fitness changes) | .104 | .086 | .058 | .045 | .034 | .019 | .014 | .014 |
 | × $(b-1)$ | .21 | .26 | .29 | .31 | .34 | .29 | .29 | .41 |
 
-**Consequences.**
-1. A genome-wide mutation rate $U$ acts on the phenotype as an effective rate
-   $U_\text{eff} \approx U\,c/(b-1)$. At $b = 30$, over 98% of mutations are neutral by
-   construction.
-2. **EvoNET 2024, Fig. 6** compared the network with a model in which every mutation
-   changes the phenotype, at equal $U$. Most of the "mutational buffering" attributed to
-   the network is this factor $c/(b-1)$. A fair comparison sets the two models at equal
-   $U_\text{eff}$, or reports both scales.
-3. This robustness of the map holds before any evolution happens. The evolved robustness
-   that ideas 1–2 are about must be measured *relative to* it. This is why the
-   neutral-walk null (same fitness, same map) is needed.
+*(revised)* $c$ is not constant (0.21 to 0.41); about 0.28 over the middle of the range. Its dependence on $n$ has
+not been tested (only $n = 10$).
 
-## 2. Idea 1: populations concentrate on genotypes with better neighbourhoods
+**The map in numbers** (`math/network_dynamics.md`, an independent re-implementation that agrees with `grn.c` on
+60,000 genotypes):
 
-Let $S$ be a set of genotypes of equal fitness $w_0$ (a neutral set), and $R$ the
-genotypes of lower fitness reachable from it.
+* Random genotypes on the optimum plateau: 95.7% of mutations neutral (`null_neutral` 0.956–0.958 in every grid
+  condition). Evolved optimal genotypes: 99.2–99.4%.
+* At evolved optima most deleterious mutations are control-bit flips that close or reopen a gene: a floor of about
+  $p_\text{ctrl}/2$ per mutation that evolution cannot buffer. So "98% neutral by construction" holds for binding
+  bits only.
+* The distribution of fitness effects is bimodal: loss of one gene ($\Delta d = 1$), or collapse of the network to
+  silence (large $\Delta d$).
+* Epistasis between deleterious mutations is antagonistic or additive in at least 94% of pairs at $p = 1$. There is
+  no synergistic epistasis at $p = 1$; it appears only with $p > 1$ (prediction P-E1).
+* The mutational load is predicted without free parameters: equilibrium mean fitness 0.9843 predicted against 0.9841
+  observed (Haldane–Muller with the measured deleterious rate).
 
-### 2.1 Monomorphic regime ($NU \ll 1$): no neighbourhood effect
+**Consequence for EvoNET 2024, Fig. 6** *(revised: now a reanalysis, `experiments/paper2024/FINDINGS.md`).* The
+published figure compares the network model under $\exp(-\sqrt d/5)$ with a direct model under $\exp(-d^2/5)$.
+Rerun with one fitness function for both, the network model is still slower to reach mean fitness 0.95 at
+$\mu = 0.05$ (2,493 against 128 generations). Without a network every mutation at the optimum is deleterious, so
+mean fitness settles near $e^{-\mu}$ and 0.95 is reached only by a fluctuation above it. That is why the direct model's time
+explodes at high $\mu$, earlier at larger $N$ where fluctuations are smaller ($\mu = 0.08$ at $N = 500$, 0.07 at $N = 2000$). Past 0.95 the network model holds mean fitness at 0.9994–0.9996 for every $\mu$ from 0.05 to 0.10. With an endpoint that the load does not affect (more than half the population optimal), the
+direct model reaches the optimum first at every $\mu$ (84–112 against 1,518–2,493 generations). The figure shows
+that the network buffers mutations (lower load), not that it adapts faster.
 
-**Result 1a [derived].** Under weak mutation, the stationary distribution of the
-population over genotypes depends on a genotype only through its fitness. In particular,
-it is uniform within a connected neutral set. Neighbourhood quality plays no role.
+## 2. Idea 1: where populations sit on a plateau of equal fitness
 
-*Derivation.* For $NU \ll 1$ the population is almost always monomorphic, and evolution
-is a sequence of substitutions. The rate from $g$ to $g'$ is
+Let $S$ be a set of genotypes of equal fitness $w_0$ and $R$ the lower-fitness genotypes reachable from it.
+
+### 2.1 Weak mutation ($NU \to 0$): no neighbourhood preference
+
+**Result 1a [derived; exact for Moran, `math/idea1_neighbourhoods.md` Theorem 1].** Under weak mutation the
+stationary distribution depends on a genotype only through its fitness; it is uniform on each connected neutral set.
+
+*Derivation.* Substitution rates $r(g \to g') = NUK(g,g')\pi_\text{fix}(g \to g')$; with $K$ symmetric and
+$\pi_\text{fix}(g\to g')/\pi_\text{fix}(g'\to g) = \Phi(w(g'))/\Phi(w(g))$, detailed balance gives a stationary
+distribution $\propto \Phi(w(g))$ (Sella & Hirsh 2005).
+
+The leading correction is first order in $NU$ (Proposition 3.1, robustness tilt): $\Delta\nu \approx
+2N\,\mathrm{Var}(\nu)\,U \approx 0.01\,NU$ on evonet's optimum. Placement is a function of $tU$, not $t$
+(Proposition 3.2): the neutral walk on the optimum plateau has a correlation time of 750–1,350 proposals.
+
+*Remark.* `-null_walk` samples the uniform distribution on the connected neutral set (10,000 proposals are enough:
+1,000 are not, 10,000 and 100,000 agree; simulation review). So **population − null** measures the departure from
+the weak-mutation regime.
+
+### 2.2 Infinite population: the effective neighbourhood
+
+In the infinite-population limit, genotype frequencies follow $x_{t+1} \propto MWx_t$ and the equilibrium is the
+Perron vector of $MW$.
+
+**Result 1b [derived; checked, revised].** Restricted to $S$, and assuming every $h \in R$ has $w_h < w_0$ with
+$U \ll w_0 - w_h$, the equilibrium is to second order in $U$ the Perron vector of
 
 $$
-r(g\to g') = N\,u\,K(g,g')\;\pi_\text{fix}(g\to g') ,
-$$
-
-where $\pi_\text{fix}$ depends only on $w(g'), w(g)$ and $N$. With $K$ symmetric and
-$\pi_\text{fix}(g\to g')/\pi_\text{fix}(g'\to g) = \Phi(w(g'))/\Phi(w(g))$ for a function
-$\Phi$, detailed balance holds with stationary distribution $\propto \Phi(w(g))$. For
-Wright–Fisher or Moran processes, $\Phi(w) \approx w^{\,c N}$ with $c$ of order 1
-(Sella & Hirsh 2005). The distribution is a function of $w(g)$ alone. On a
-neutral set, $\pi_\text{fix} = 1/N$ in both directions, so the walk is symmetric and the
-stationary distribution is uniform on each connected component.
-
-*Remark.* evonet's neutral-walk null (`-null_walk`) samples exactly this distribution:
-uniform on the connected set of genotypes with the fitness of the sampled individual.
-So **population − null** measures the departure from the monomorphic regime.
-
-### 2.2 Polymorphic regime ($NU \gg 1$): neighbourhood quality is selected
-
-In the infinite-population limit the genotype frequencies follow
-$x_{t+1} \propto M W x_t$ with $W = \text{diag}(w)$, and the equilibrium is the Perron
-vector of $MW$ (quasispecies).
-
-**Result 1b [derived; checked].** Write $K_{SS}, K_{SR}, K_{RS}$ for the blocks of $K$
-and assume every $h \in R$ has $w_h < w_0$. Restricted to $S$, the equilibrium
-distribution is, up to $O(u^2)$, the Perron vector of
-
-$$
-A(u) \;=\; K_{SS} \;+\; u\,K_{SR}\,\Phi\,K_{RS},\qquad
+A(U) \;=\; K_{SS} \;+\; U\,K_{SR}\,\big(\Phi + \tfrac12 I\big)\,K_{RS},\qquad
 \Phi = \text{diag}\!\left(\frac{w_h}{w_0 - w_h}\right)_{h\in R}.
 $$
 
-*Derivation.* Block form of $\lambda x = MWx$ with $M = (1-u)I + uK$. Eliminating
-$x_R$ (Schur complement) gives
-
-$$
-\lambda x_S = \Big[(MW)_{SS} + (MW)_{SR}\big(\lambda I - (MW)_{RR}\big)^{-1}(MW)_{RS}\Big]x_S .
-$$
-
-Here $(MW)_{SS} = w_0[(1-u)I + uK_{SS}]$, $(MW)_{SR} = uK_{SR}W_R$, $(MW)_{RS} = u w_0 K_{RS}$
-and $(MW)_{RR} = (1-u)W_R + uK_{RR}W_R$. The eigenvalue is $\lambda = w_0 + O(u)$, so
-$(\lambda I - (MW)_{RR})^{-1} = \text{diag}(1/(w_0 - w_h)) + O(u)$. The bracket is
-therefore $w_0\big[(1-u)I + u\,(K_{SS} + u K_{SR}\Phi K_{RS}) + O(u^3)\big]$. Its
-eigenvectors are those of $A(u)$ up to $O(u^2)$, given an $O(1)$ spectral gap of $K_{SS}$.
+*(revised)* The earlier version had $\Phi$ without the $+\tfrac12$: that is correct only for the kernel
+$(1-U)I + UK$. With Poisson mutation, as in evonet, $M = e^{U(K-I)}$ adds $\tfrac{U^2}{2}K_{SR}K_{RS}$ to the
+$S$–$S$ block: two flips in one generation that leave $S$ and return, whatever the fitness of the intermediate.
+With the old $A(U)$ the error is $O(U)$, not $O(U^2)$. With $\Phi + \tfrac12$, halving $U$ divides the error by
+2.96, 3.40, 3.65, 3.81 → 4 (exact Poisson kernel, theory review). `check_neutral_eigen.py` passed only because it used
+the simplified kernel. The derivation also needs a spectral gap in $K_{SS}$ that the test landscape lacks.
+`math/idea1_neighbourhoods.md` Theorem 3 gives the exact effective kernel and Corollary 3.2 the Poisson form.
 
 *Interpretation.*
-* **Order 1:** only neutral connectivity matters. This recovers van Nimwegen et al.
-  (1999): the population sits where the neutral set is most connected, so it becomes
-  more robust than the set's average.
-* **Order $u$:** the user's idea. A genotype gains weight through *non-neutral*
-  neighbours, each counted by $\phi(h) = w_h/(w_0 - w_h)$. This weight grows without
-  bound as $w_h \to w_0$. Neighbours that are only slightly worse, which is a better
-  neighbourhood in the user's sense, pull the population toward $g$, with no fitter
-  genotype involved. Mechanism: mutant offspring in a mild neighbourhood survive long
-  enough for their lineage to mutate back into $S$.
 
-*Relation to reproductive value.* $K$ is symmetric, so the left Perron vector of $MW$
-is $Wx$: Fisher's reproductive value of a genotype is $\propto w(g)\,x(g)$. On a
-neutral set ($w = w_0$) the equilibrium distribution and the reproductive value
-coincide. Smerlak (2021) shows that quasispecies populations move toward peaks of
-genotypic reproductive value rather than fitness or flatness. Result 1b is an explicit,
-perturbative form of that statement for neutral sets: it names which neighbours count
-and by how much ($\phi$). It also shows the effect vanishes in the monomorphic regime
-(Result 1a). Forster, Adami & Wilke (2006) found that selection for robustness on a
-neutral network needs $N\mu \gtrsim 30$ even for small $N$. The transition between 1a
-and 1b is the same phenomenon.
+* **Order 1:** only neutral connectivity matters (van Nimwegen et al. 1999). The population sits where the neutral set
+  is most connected, so it is more robust than the set's average.
+* **Order $U$:** a genotype also gains weight through deleterious neighbours, counted by $\phi(h) + \tfrac12$. Milder
+  neighbours count more. *(revised)* "Grows without bound as $w_h \to w_0$" lies outside the expansion: nearly neutral
+  neighbours behave as members of $S$.
+* *(revised)* In the numerical check, the excess of $q$ in the population over the uniform null (0.796 against 0.767 at
+  $U = 0.05$) is entirely the order-1 neutrality effect. The Perron vector of $K_{SS}$ alone gives 0.800. The order-$U$
+  term slightly lowers mean $q$. The mild-neighbour term has to be tested among genotypes of equal neutrality.
 
-*Check* (`theory/check_neutral_eigen.py`). Random landscape on $\{0,1\}^{12}$, 35% of
-genotypes at $w_0 = 1$, the rest uniform on $[0.3, 0.97]$. Halving $u$ divides the order-0
-error by ≈2 (error $\propto u$) and the order-1 error by ≈3.7 (→4, error $\propto u^2$).
-Within $S$, the equilibrium weight correlates with $q(g)$ (0.38–0.64). The mean $q$ is
-0.796 in the population versus 0.767 under the uniform null ($u = 0.05$).
+*Relation to reproductive value.* With $K$ symmetric the left Perron vector of $MW$ is $Wx$. On a neutral set the
+equilibrium distribution and the reproductive value coincide. Smerlak (2021) showed that quasispecies move toward peaks
+of reproductive value, not of fitness or flatness. Result 1b is a perturbative form of that statement for neutral sets.
 
-### 2.3 While adapting: populations sit where the exits are fewest
+**Which property matters, and how much** (`math/idea1_neighbourhoods.md` Theorem 4). Two places of equal fitness grow
+at long-run rates that differ by
 
-Results 1a and 1b are about equilibrium. When a fitter genotype is reachable from the
-plateau $S$, there is no equilibrium on $S$: populations leave it. The populations still
-on $S$ at a given time are therefore a *selected* subset: the ones that have not found an
-exit.
+* $\sigma \approx U\,\Delta\nu$, first order in $U$, if one has *fewer* deleterious neighbours (robustness);
+* $\sigma \approx U^2\,\Delta c/L$, second order, if both have equally many but one has *milder* ones.
 
-**Result 1c [derived; checked].** In the monomorphic regime, let $b(g)$ be the
-(mutation-weighted) number of beneficial neighbours of $g \in S$, and $\kappa = N\pi_\text{fix}(s)$
-the fixation probability of a beneficial mutant relative to a neutral one ($\approx 2Ns$).
-Conditioned on not having left $S$, the population converges to the quasi-stationary
-distribution $\nu$, the Perron vector of the symmetric sub-generator
+In evonet, equally fit genotypes differ mainly in the **number** of deleterious neighbours (`math/network_dynamics.md`).
+Severity differences come from the share of collapse mutations.
 
-$$
-Q \;=\; A_S \;-\; \kappa\,\tfrac{u}{L}\,\text{diag}(b),
-$$
+**Parameter-free prediction for evonet** (Corollary 3.4; Fleming–Viot computation on the optimum plateau). At
+equilibrium, a clonal population at $NU \gtrsim 10$ has `neigh_neutral` → 0.992, `neigh_mean_fitness` → 0.998 and
+mean fitness $e^{-0.008U}$. Grid, $N = 1000$, $\mu = 0.5$: mean fitness 0.99577 against 0.99601 predicted.
 
-where $A_S$ is the generator of the neutral walk on $S$ (rate $u/L$ per neutral neighbour). Then
+### 2.3 Equilibrium experiment *(new; `experiments/idea1_equilibrium.py`, `experiments/analyze_idea1eq.py`)*
 
-$$
-E_\nu[b] \;=\; \frac{-\lambda_\text{max}(Q)}{\kappa u/L} \;\le\; \bar b_S \;=\; \frac{1}{|S|}\sum_{g\in S} b(g),
-$$
+The grid (2.5) mixed populations still adapting with populations at the optimum. Here every run starts from one evolved
+optimal genotype (`neigh_neutral` 0.9945) and evolves for $5000/\mu$ generations, i.e. 5,000 mutations per lineage,
+several times the correlation time. $n = 10$, $b = 10$, target 1100110011, $s = 5$, $p = 1$; 10 runs per condition;
+statistics averaged over the second half of each run; mean (SE) over runs. $\Delta\nu$ = `neigh_neutral − null_neutral`;
+`null_neutral` is 0.955–0.957 in every condition.
 
-with equality only if $b$ is constant on $S$. The rate of escape from the plateau is
-$\kappa (u/L) E_\nu[b]$, lower than the rate $\kappa (u/L)\bar b_S$ that the uniform
-(neutral-walk) null would predict.
-
-*Proof.* $A_S$ is symmetric with zero row and column sums, so $Q$ is symmetric and its Perron
-vector $\nu \ge 0$ is both its left and right eigenvector. Multiplying $Q\nu = \lambda\nu$ by
-$\mathbf 1^\top$ and using $\mathbf 1^\top A_S = 0$ gives $-\kappa (u/L)\, b^\top \nu = \lambda\, \mathbf 1^\top \nu$,
-i.e. $E_\nu[b] = -\lambda/(\kappa u/L)$. By the Rayleigh principle
-$\lambda = \max_v v^\top Q v / v^\top v \ge \mathbf 1^\top Q \mathbf 1/|S| = -\kappa (u/L)\bar b_S$. $\square$
-
-*How strong.* The bias is set by $\kappa$ against the mixing rate of the neutral walk. With
-$Ns \gg 1$, $\kappa$ is large, and $\nu$ concentrates on the part of $S$ without exits.
-The neutral-walk null has no such conditioning, so **population − null in $P(\text{better})$
-is negative while a population is adapting**, whatever the neighbourhood structure.
-
-*Check* (`theory/check_qsd.py`). Random three-level landscape on $\{0,1\}^{12}$, $|S| \approx
-2800$, $N = 1000$, $s = 0.05$ ($\kappa = 95$). The identity $E_\nu[b] = -\lambda/(\kappa u/L)$
-holds to all printed digits. In Gillespie simulations, the populations still on $S$ at time
-$3/|\lambda|$ (about 5% of them, as predicted) have mean $b$ = 0.001–0.004, against 0.002–0.0025
-under $\nu$ and 0.036–0.048 under the uniform null: a 15–20-fold depletion of exits.
-
-*Consequence for idea 1.* Two opposite forces act on where a population sits on a neutral set:
-
-* **deleterious neighbours** remove offspring, which pushes the population toward robust
-  genotypes (Result 1b; needs $NU \gg 1$ or recombination, see 2.4);
-* **beneficial neighbours** remove whole populations from the plateau once used, which
-  leaves the survivors in exit-poor regions (Result 1c; any $NU$).
-
-So "better neighbourhoods" in the sense of more robust are selected. Neighbourhoods with
-more routes upward are not, under a fixed environment: the routes are used, not
-accumulated. That sense of idea 1 can only hold with *changing* environments, where the
-routes upward are created by the shift rather than found by the population (P1.3, tested
-in 2.4).
-
-### 2.4 Grid results (`experiments/run_grid.py`, 36 conditions × 20 runs)
-
-$n = 10$ genes, 10 bits, $s = 5$, $p = 1$, 5000 generations, burn-in 1000, null walk 10 000
-proposals. Population − null, mean over runs (95% CI):
-
-* **Constant environment, no recombination.** Mean mutant fitness: +0.0001 (−0.008, +0.008)
-  at $N\mu = 0.5$; +0.005 / +0.006 at $N\mu = 5$ (CIs touch 0); +0.014 to +0.015 at $N\mu \ge 50$.
-  **P1.1 confirmed**: Result 1a below $N\mu \approx 1$, Result 1b above.
-* **Constant environment, recombination (crossover or free, $r = 0.5$).** +0.010 to +0.017 in
-  all six $N\mu$ conditions, including $N\mu = 0.5$. The difference is almost all
-  fewer deleterious neighbours (`neigh_worse` −0.02 to −0.04). Not covered by 1a/1b, which
-  assume clonal reproduction, but expected: Azevedo et al. (2006) showed in a Wagner-type
-  network model that recombination imposes selection for genetic robustness (recombinants
-  are "mutants" of their parents, and survive only if both parents' networks tolerate the
-  exchange). Our result is the neighbourhood-level version of theirs. A theory for it would
-  extend 1b with a recombination operator in place of $K$ (open; see 3.3).
-* **Shifting environment (2 of 6 key genes flipped every 250 generations).**
-  $P(\text{better})$: population − null is −0.005 to −0.022 for $\mu \le 0.05$ at every time
-  since the shift: **Result 1c**. At $\mu = 0.5$ it is +0.001 to +0.008. A likely
-  contribution to the positive values is back-mutation: at high $\mu$ many sampled
-  individuals carry a recent deleterious mutation, whose reversion counts as "better".
-* **By time since the shift** (`--design phase`: 18 shifting conditions × 20 runs, stats every
-  25 generations, 1000 random double mutants per genotype; `experiments/analyze_phase.R`).
-  * For $\mu \le 0.05$, population − null is negative 25–225 generations after a shift, for
-    single mutants (−0.001 to −0.021), double mutants (−0.003 to −0.035) and "staged" routes
-    (neutral first step, fitter double mutant; −0.001 to −0.016). Two steps do not rescue
-    the "more routes upward" sense of idea 1: drift-accessible routes are depleted too.
-  * One generation after a shift, without recombination and with $N = 1000$, the sign is
-    reversed or zero (single mutants +0.005 [+0.000, +0.009] at $\mu = 0.05$; double +0.008).
-    The depletion is built *after* the shift, within 25 generations, as Result 1c predicts:
-    the conditioning on "not yet escaped" starts at the shift.
-  * At $\mu = 0.5$ the differences are positive and largest near the optimum, where the null
-    has almost no fitter neighbours. This fits back-mutation of individuals carrying a
-    recent deleterious mutation (to check: restrict to individuals at the modal fitness).
-
-### 2.4b Two equally fit places, both with only deleterious neighbours
-
-The cleanest form of idea 1: places A and B have the same fitness, no fitter neighbours,
-and only deleterious ones, mild around A ($1-s_A$) and severe around B ($1-s_B$).
-Where does the population end up?
-
-**Result 1d [derived; checked].**
-1. *Monomorphic regime:* no preference. Mild neighbours make A easier to leave, but
-   equally easier to enter (detailed balance, Result 1a).
-2. *Mutant clouds, no recombination:* each place is a quasispecies with growth rate
-   $\lambda = \rho(MW)$. For a peak with $L$ mutable sites and genome mutation rate $u$,
-   $\lambda \approx 1 - u + \frac{u^2}{L}\frac{1-s}{s}$. The load $u$ is the same for both
-   places (Haldane–Muller); only back-mutation of long-lived mild mutants differs. The two
-   places compete like genotypes with
-   $\sigma = \ln(\lambda_A/\lambda_B) \approx \frac{u^2}{L}\left[\frac{1-s_A}{s_A} - \frac{1-s_B}{s_B}\right]$,
-   so from equal frequencies $P(\text{A wins}) \approx 1/(1+e^{-N\sigma})$. Second order in $u$:
-   weak unless $u$ or $N$ is large.
-3. *With recombination:* $\lambda$ is the equilibrium mean fitness of the recursion with
-   recombination (exact over Hamming classes, because mutant positions are exchangeable).
-   Recombination changes $\sigma$ only through epistasis. When multiple mutants are bad
-   whatever the place, mild single mutants mean strong synergistic epistasis around A,
-   which recombination purges efficiently (Kondrashov 1988). Then $\sigma$ is much larger,
-   roughly first order in $u$. Without epistasis (multiplicative fitness) the deterministic
-   $\sigma$ does not depend on $r$.
-
-*Check* (`theory/toy_twoplace.c`, `theory/check_twoplace.py`; output in
-`theory/check_twoplace.out`). $L = 20$, $s_A = 0.05$, $s_B = 0.5$, double and higher
-mutants at fitness 0.05; free recombination within a place; 400 replicates per row.
-
-| $N$ | $u$ | $r$ | $\sigma$ | predicted $P(A)$ | simulated $P(A)$ (95% CI) |
+| $N$ | $NU$ | $\Delta\nu$, clonal | $\Delta\nu$, crossover 0.5 | `neigh_neutral`, clonal | mean fitness, clonal (predicted) |
 |---|---|---|---|---|---|
-| 300 | 0.01 | 0 | 9.0e-5 | 0.51 | 0.50 (0.45–0.54) |
-| 1000 | 0.01 | 0 | 9.0e-5 | 0.52 | 0.51 (0.46–0.55) |
-| 100 | 0.1 | 0 | 7.7e-3 | 0.68 | 0.63 (0.58–0.68) |
-| 300 | 0.1 | 0 | 7.7e-3 | 0.91 | 0.84 (0.80–0.87) |
-| 1000 | 0.1 | 0 | 7.7e-3 | 1.00 | 1.00 |
-| 300 | 0.01 | 0.5 | 1.7e-3 | 0.62 | 0.60 (0.55–0.65) |
-| 1000 | 0.01 | 0.5 | 1.7e-3 | 0.84 | 0.82 (0.78–0.86) |
-| 100 | 0.1 | 0.5 | 2.7e-2 | 0.94 | 0.92 (0.90–0.95) |
-| controls $s_A = s_B$ | 0.5 | 0, 0.5 | 0 | 0.50 | 0.48, 0.50 |
+| 50 | 0.1 | 0.012 (0.004) | 0.017 (0.006) | 0.968 | 0.99981 (0.99998) |
+| 50 | 1 | 0.011 (0.006) | 0.017 (0.003) | 0.967 | 0.99905 (0.99984) |
+| 50 | 10 | 0.024 (0.003) | 0.032 (0.001) | 0.980 | 0.99606 (0.99840) |
+| 500 | 10 | 0.027 (0.003) | 0.038 (0.001) | 0.983 | 0.99963 (0.99984) |
+| 50 | 100 | 0.027 (0.002) | 0.032 (0.001) | 0.983 | 0.97889 (0.98413) |
+| 500 | 100 | 0.035 (0.001) | 0.037 (0.001) | 0.990 | 0.99822 (0.99840) |
 
-With recombination the prediction is accurate. At $u = 0.01$ recombination makes the
-preference about 18 times stronger ($\sigma$ 1.7e-3 vs 9e-5). Without recombination the
-simulations fall somewhat short of the prediction at intermediate $N\sigma$.
+* **The parameter-free prediction holds at $N = 500$, $NU = 100$** (0.990 neutral against 0.992; mean fitness 0.99822
+  against 0.99840), **and fails at $N = 50$**: populations are less robust and less fit (0.97889 against 0.98413 at
+  $NU = 100$). The infinite-population theory leaves out drift load in small populations.
+* **$\Delta\nu$ does not depend on $N$ and $U$ only through $NU$** (P3 of the note falsified). At equal $NU$, $N = 500$
+  is more robust than $N = 50$: clonal $NU = 100$, difference −0.007, $t = -2.9$; crossover $NU = 10$, −0.006,
+  $t = -3.8$; crossover $NU = 100$, −0.005, $t = -5.7$; clonal $NU = 10$, −0.003, $t = -0.7$ (Welch, 10 runs each).
+* **Recombination raises robustness** at every $NU \ge 10$, by 0.002–0.011. `math/network_dynamics.md` §3.6–3.7
+  explains it through selection on sign structure (recombination load purges repressors).
+* At $NU \le 1$ the gain is 0.011–0.017 with large errors, above the first-order prediction ($\approx 0.001$–0.01).
+  Inconclusive.
+* The runs began near the equilibrium value, so the $tU$ clock (Proposition 3.2) is not tested here. That needs runs
+  started from random optimal genotypes.
+* *Disagreement to resolve:* the note reports $\Delta\nu = 0.027 \pm 0.005$ at $N = 50$, $NU = 1$, against
+  $0.011 \pm 0.006$ here. Different starting genotypes and run lengths are the likely cause.
 
-*Multiplicative control* (no epistasis). Deterministic $\sigma$ = 8.91e-3 ($r = 0$) and
-8.96e-3 ($r = 0.5$): unchanged, as predicted. Simulated at $N = 300$, $u = 0.1$: 0.77 without and
-0.91 with recombination, against 0.94 predicted for both. So there is a second, finite-$N$
-effect: asexual mutant clouds drift more than $N$ suggests, plausibly because only
-their unmutated core leaves long-term descendants (background selection lowers the
-effective size). Recombination removes most of it. *[Not yet derived.]*
+### 2.4 While adapting: survivors have fewer routes upward
 
-*Answer to the question.* The population ends up at the place with the milder neighbours,
-but only if it carries mutants. The preference is second order in $u$ for asexuals and much
-stronger with recombination when epistasis is synergistic, which in GRNs (where most
-double mutants of a working network fail) is the usual case (Azevedo et al. 2006).
+**Result 1c [derived in the weak-mutation (SSWM) regime; algebra checked].** Let $b(g)$ be the mutation-weighted number
+of beneficial neighbours of $g \in S$ and $\kappa = N\pi_\text{fix}(s)$. Conditioned on not having left $S$, a
+monomorphic population converges to the quasi-stationary distribution $\nu$, the Perron vector of
+$Q = A_S - \kappa U\,\text{diag}(b)$, with
 
-### 2.5 Predictions for idea 1
+$$
+E_\nu[b] \;=\; \frac{-\lambda_\text{max}(Q)}{\kappa U} \;\le\; \bar b_S,
+$$
 
-*Status after the grids.* P1.1 confirmed. "Better neighbourhood" in the sense of more robust
-(milder mutant fitness distribution) holds for $NU \gg 1$ and, with recombination, at all
-$NU$ tested. In the sense of more routes to fitter genotypes it fails, and Result 1c says
-why. Result 1c gives a new, testable prediction:
+with equality only if $b$ is constant on $S$ (proof: $Q$ symmetric, $\mathbf 1^\top A_S = 0$, Rayleigh principle).
+*(revised)* With evonet's unequal site weights, rates are $U\,K(g,g')$, not $U/L$. Theorem 5 of the note adds that the
+survivors' mean $b$ falls **monotonically** with time on the plateau, and that the leaving time has a decreasing hazard.
 
-* **P1.4** Genotypes found in evolving (or natural) populations have *fewer* beneficial
-  single and double mutants than random genotypes of the same fitness, and they leave
-  their fitness plateau more slowly than such random genotypes would, by the factor
-  $E_\nu[b]/\bar b_S$. Data: deep mutational scans of natural versus designed or random
-  sequences of matched function (e.g. the Vaishnav et al. promoter model).
+*(revised) Scope.* The derivation is for strong selection and weak mutation. Its use at $N\mu$ up to 50 in the grid is an
+extrapolation. `check_qsd.py` simulates the same Markov chain, so it checks the algebra and the convergence, not population
+genetics. Its robust output is a 15–20-fold depletion of exits among survivors relative to the uniform null. The survivors'
+absolute mean $b$ rests on 1–4 individuals. The factor $E_\nu[b]/\bar b_S$ compares initial escape rates. The mean escape
+time from a uniform start is $\mathbf 1^\top(-Q)^{-1}\mathbf 1/|S|$.
 
-* **P1.1** $\Delta q = \bar q_\text{pop} - \bar q_\text{null} \approx 0$ for $NU \ll 1$. It
-  rises with $NU$ to the quasispecies value for $NU \gg 1$. *(Tested by the grid:
-  `neigh_mean_fitness − null_mean_fitness` against $N\mu$.)*
-* **P1.2** In the polymorphic regime $\Delta q$ has two parts:
-  * a neutral part, more neutral neighbours, appearing at order 1;
-  * a "mild neighbours" part, deleterious neighbours with smaller effects, appearing at
-    order $u$.
+**After an environmental shift** (Proposition 7 of the note). A genotype's new upward routes are a subset of its old
+deleterious mutations: $b_\text{new}(g) \le 1 - \nu_\text{old}(g)$. Populations made robust before a shift therefore start
+with fewer routes than random equal-fitness genotypes (on evonet's map 0.0012–0.0015 against 0.0021–0.0034). This needs no
+conditioning, so it acts at the moment of the shift. Conditioning (Result 1c) adds to it later.
 
-  The first shows as a lower `neigh_worse`; the second as a shift of the deleterious
-  effects toward 0.
-* **P1.3** *[conjecture]* In a changing environment, the order-$u$ term includes
-  neighbours that *become* beneficial after a shift. Populations with a larger $\Delta q$
-  before a shift should re-adapt faster after it.
-* The transition between regimes is set by $NU$ relative to the neutral set's structure.
-  A finite-$N$ theory, for example a branching-process or diffusion treatment of
-  excursions out of $S$, is open.
+*Consequence for idea 1.* "Better neighbourhood" in the sense of more robust is selected when the population carries
+mutants. In the sense of more routes upward it is selected *against*, for two reasons: survivors are the ones that have not
+found an exit, and robustness removes future routes.
 
-## 3. Idea 2: fitness is an inherited trait, and recombination lowers its transmission
+### 2.5 Grid results (`experiments/run_grid.py`, 36 conditions × 20 runs)
 
-### 3.1 Breeder's equation for fitness itself
+$n = 10$, $b = 10$, $s = 5$, $p = 1$, 5,000 generations, burn-in 1,000, null walk 10,000 proposals.
 
-**Result 2a [derived].** Let $\beta$ be the regression slope of offspring fitness on
-parent fitness (mid-parent for recombinants), over the selected parents. Then the expected
-one-generation change in mean fitness is
+* **Constant environment, no recombination.** Population − null in mean mutant fitness: +0.0001 (−0.008, +0.008) at
+  $N\mu = 0.5$; +0.005 / +0.006 at $N\mu = 5$ (CIs touch 0); +0.014 to +0.015 at $N\mu \ge 50$.
+  *(revised)* This is **consistent with** Results 1a and 1b, not a confirmation. The low-$N\mu$ clonal populations were not at
+  the optimum: mean fitness 0.749 (N 100, μ 0.005), 0.945 (N 100, μ 0.05), 0.972 (N 1000, μ 0.005); at $N\mu = 0.5$ only 3 of
+  20 runs reached it. Their suboptimal samples are in the regime of Result 1c (`neigh_better` − null = −0.0025). At $N\mu =
+  0.5$ a lineage makes about 20 neutral substitutions in 4,000 generations, too few to mix. The equilibrium experiment (2.3)
+  replaces this comparison.
+* **Constant environment, recombination ($r = 0.5$).** +0.010 to +0.017 in all six $N\mu$ conditions, almost all from fewer
+  deleterious neighbours. *(revised)* This contrast compared optimal (recombining) with mostly suboptimal (clonal) populations.
+  The equilibrium experiment confirms a smaller recombination effect at matched fitness (2.3). Mechanism: selection on sign
+  structure through recombination load, not Kondrashov-type purging, since epistasis is not synergistic at $p = 1$ (Section 1).
+  Azevedo et al. (2006) found that recombination selects for robustness in a Wagner-type model.
+* **Shifting environment** (2 of the 10 target genes flipped every 250 generations) *(revised: all conditions and multiplicity
+  control; `experiments/analyze_phase.R`, Benjamini–Hochberg over 180 condition × phase intervals, 144 significant at q < 0.05).*
+  * Population − null in $P(\text{better})$ splits by $N\mu$, not by $\mu$. For $N\mu \le 5$ it is significantly negative in
+    every condition (pooled over phases, q ≤ 3e-4), as Result 1c predicts.
+  * At $N\mu = 50$ it is mixed: positive at $N = 100$, $\mu = 0.5$ (+0.008 clonal, +0.002 crossover), slightly negative at
+    $N = 1000$, $\mu = 0.05$ (q ≈ 0.04–0.05; several phases not significant, crossover at phase 226 positive).
+  * At $N\mu = 500$ it is about zero, or positive without recombination (+0.002). At $N = 1000$, $\mu = 0.5$ with crossover or
+    free recombination, phases 1 and 26 are significantly negative (−0.0026, −0.0025).
+  * Double mutants and staged routes (neutral first step, fitter double mutant) are depleted in the same conditions as single
+    mutants. Two steps do not rescue the "more routes upward" sense of idea 1.
+  * One generation after a shift, clonal, $N = 1000$, $\mu = 0.05$: single mutants +0.005 [+0.000, +0.009]. The depletion is
+    built within 25 generations after the shift. Proposition 7 predicts a deficit already at the shift when $N\mu$ is large;
+    this condition ($N\mu = 50$, not equilibrated before the shift) does not test it.
+  * Positive values at high $N\mu$ fit back-mutation of individuals carrying a recent deleterious mutation (size-biasing,
+    Proposition 6 of the note). *To check:* condition on individuals at the modal fitness.
+
+### 2.6 Two equally fit places with only deleterious neighbours
+
+Places A and B have the same fitness, no fitter neighbours, and deleterious neighbours that are mild around A ($1 - s_A$)
+and severe around B ($1 - s_B$).
+
+**Result 1d [partly checked, revised].**
+
+1. *Weak mutation:* no preference (Result 1a).
+2. *Mutant clouds, no recombination:* each place grows at $\lambda \approx 1 - U + \frac{U^2}{L}\frac{1-s}{s}$ (needs
+   $U \ll s_A$; 17% off at $U = 0.1$). The places compete with $\sigma \approx \frac{U^2}{L}\big[\frac{1-s_A}{s_A} -
+   \frac{1-s_B}{s_B}\big]$, second order in $U$.
+3. *(revised)* Two effects were missing from the predictions:
+   * **Head start.** Each place started as pure peak genotypes, which carry more reproductive value than the equilibrium
+     cloud, and A gains more. In log-odds the head start is 0.16 ($U = 0.01$, $r = 0$), 0.74 ($U = 0.1$, $r = 0$),
+     0.08–0.17 ($r = 0.5$).
+   * **Variance cost at finite $N$** (Proposition 4.3 of the note; Gillespie). A's clouds vary more in reproductive value,
+     which costs $(m_{2,A} - m_{2,B})/N$ per generation. At $N = 100$, $U = 0.01$ this cancels the head start: predicted
+     0.502, observed 0.496 ± 0.022 (2,000 replicates), and the mean frequency of A rises to 0.531 by generation 50 and then
+     falls.
+4. *With recombination* in the toy model, the preference is stronger. *(revised)* The toy recombines only within a place;
+   evonet recombines across the whole population and would form A × B hybrids. The earlier explanation (mild single mutants
+   imply synergistic epistasis, which recombination purges) does not apply to evonet at $p = 1$, where epistasis is
+   antagonistic or additive (Section 1).
+
+*Check* (`theory/toy_twoplace.c`, `theory/check_twoplace.py`). $L = 20$, $s_A = 0.05$, $s_B = 0.5$, double and higher mutants
+at fitness 0.05. "Predicted" includes the head start (theory review); more replicates where the review reran them.
+
+| $N$ | $U$ | $r$ | predicted, old | predicted, with head start | simulated (SE) |
+|---|---|---|---|---|---|
+| 100 | 0.01 | 0 | 0.50 | 0.502 (with variance cost) | 0.496 (0.022) |
+| 300 | 0.01 | 0 | 0.51 | 0.54–0.56 | 0.50 (0.023) |
+| 100 | 0.1 | 0 | 0.68 | 0.82 | 0.667 (0.021) |
+| 300 | 0.1 | 0 | 0.91 | 0.97 | 0.828 (0.012) |
+| 300 | 0.01 | 0.5 | 0.62 | 0.64 | 0.597 (0.021) |
+| 1000 | 0.01 | 0.5 | 0.84 | 0.85 | 0.82 (0.02) |
+| 100 | 0.1 | 0.5 | 0.94 | 0.95 | 0.92 (0.013) |
+
+Without recombination the simulations fall short of even the corrected large-$N$ predictions. The variance cost accounts for
+the shortfall at $N = 100$, $U = 0.01$; at $U = 0.1$ it is not yet computed.
+
+*Answer to the question (revised).* The population ends up at the place with milder neighbours only if it carries mutants,
+$N s_A$ is large, and (in the toy) mating is within places. The preference is second order in $U$, and at small $N$ the
+variance cost can cancel or reverse it. Fewer deleterious neighbours (first order) matter much more than milder ones.
+
+### 2.7 Predictions for idea 1
+
+From `math/idea1_neighbourhoods.md` §4 (P1–P9) and `math/network_dynamics.md` §4, with their status:
+
+* **P1** (parameter-free equilibrium values, 2.2): holds at $N = 500$; fails at $N = 50$ (2.3).
+* **P2** ($tU$ clock): untested (2.3).
+* **P3** ($\Delta\nu$ depends on $NU$ only): falsified; $N$ matters at equal $NU$ (2.3).
+* **P4** (survivor conditioning): plateau residence lowers `neigh_better`; time to the next fitness step has a coefficient
+  of variation > 1. Consistent with the shifting-environment grid at $N\mu \le 5$; the hazard prediction is untested.
+* **P5** (two places): fewer deleterious neighbours first order, milder ones second order. Competitions between optimal
+  networks matched on $\nu$ are needed.
+* **P7** (after a shift): `neigh_better` ≈ 0.0014 against `null_better` ≈ 0.0045 one generation after a 2-gene shift, for
+  populations equilibrated at $N = 1000$, $\mu = 0.5$. Untested; needs shifts applied to the equilibrium populations.
+* **P-N1** (`null_neutral` → 0.957): confirmed in every grid condition.
+* **P-E1** (synergistic epistasis and a recombination advantage only at $p > 1$): untested.
+* **P9 / real data** (natural regulatory sequences have fewer harmful mutations than random sequences of matched function,
+  concentrated in large-effect mutations; the gap grows with $N_e\mu$): Section 4.
+
+## 3. Idea 2: fitness is an inherited trait, and its transmission is limited
+
+### 3.1 One generation
+
+**Result 2a [derived; revised].** With parents drawn in proportion to fitness, the expected change in mean fitness is
 
 $$
 \Delta\bar w = \beta\,\frac{V_w}{\bar w} \;-\; \ell ,
 $$
 
-where $V_w$ is the fitness variance, $V_w/\bar w$ the selection differential on fitness,
-and $\ell$ the transmission loss: the expected fitness deficit of the offspring of a
-parent of mean fitness, caused by mutation and recombination. With a fraction $r$ of
-recombinant offspring, $\beta = (1-r)\beta_c + r\beta_r$.
+where $\beta$ is the regression slope of offspring fitness on (mid-)parent fitness over the selected parents and $\ell$ the
+transmission loss (Price equation written as Fisher's theorem plus a transmission term; Frank 2012).
+*(revised)* The pooled slope `po_slope` is not $(1-r)\beta_c + r\beta_r$. Mid-parent values have half the variance under
+random mating, so the pooled slope is $[(1-r)\beta_c + r\beta_r/2]/(1 - r/2)$. The identity holds with the pooled $\beta$ and
+the code's `trans_loss`. Predictions that need $\beta_c$ and $\beta_r$ use `po_slope_clonal` and `po_slope_recombinant`.
 
-*Derivation.* Parents are drawn with probability $\propto w_i$, so their mean fitness is
-$\bar w + V_w/\bar w$. This also holds for the mean of two independently drawn parents.
-Linear regression gives $E[w' \mid \text{parents}] = a + \beta\,w_\text{(mid-)parent}$.
-Averaging gives $E\bar w' = a + \beta(\bar w + V_w/\bar w)$. Define
-$\ell = \bar w - (a + \beta\bar w)$. This is the Price equation written as Fisher's
-theorem plus a transmission term (Price; see Frank 2012).
+### 3.2 Many generations: the spine formula
 
-*Consequence.* At a stationary state $\beta V_w/\bar w = \ell$. The variance in fitness
-that selection can use is limited by how well fitness is transmitted. evonet measures
-$\beta$ (`po_slope`), $V_w$ and $\bar w$. $\ell$ requires the regression intercept
-*(column to add)*.
-
-### 3.2 Long-term fitness of an individual
-
-**Result 2b [derived].** Let $\delta = w/\bar w - 1$ be an individual's relative fitness
-deviation, and let pedigree contributions be counted as in `-lineage` (1 per clonal
-offspring, 1/2 per parent of a recombinant). In a stationary population, to first order
-in the deviations, the expected contribution of the individual to the generation $k$
-steps later is
+**Result 2b′ [derived, exact in a large population; `math/idea2_transmission.md` Theorem 2].** The expected number of
+descendants that an individual leaves $k$ generations later is
 
 $$
-c_k(\delta) \;=\; 1 + \delta\,\frac{1-\beta_*^{\,k}}{1-\beta_*},\qquad
-\beta_* = (1-r)\,\beta_c + r\,\frac{\beta_r}{2}.
+c_k \;=\; E\Big[\prod_{t=0}^{k-1} \frac{w(G_t)}{\bar w_t}\Big],
 $$
 
-*Derivation.*
-1. **Weight passed back in one generation.** Our individual is chosen as first parent
-   $(1+\delta)$ times in expectation, and as second parent $r(1+\delta)$ times. A
-   clonal offspring passes back weight 1. A recombinant passes back weight 1/2 to each
-   parent.
-2. **Offspring deviations.** A clonal offspring has expected deviation $\beta_c\delta$.
-   A recombinant has $\beta_r(\delta + \delta_\text{mate})/2$. The mate's
-   $E\,\delta_\text{mate} = V_w/\bar w^2$ is second order and is dropped.
-3. **Recursion.** Hence
-   $c_k(\delta) = (1+\delta)\big[(1-r)\,c_{k-1}(\beta_c\delta) + r\,c_{k-1}(\beta_r\delta/2)\big]$.
-   With $c_k = 1 + A_k\delta + O(\delta^2)$ this gives $A_k = 1 + \beta_* A_{k-1}$ and
-   $A_0 = 0$.
+the expected product of relative fitnesses along one random line of descent (the spine), mutated and recombined with fit
+mates as evonet builds offspring. It gives the individual's fitness at $k = 1$, one-generation transmission at $k = 2$
+(slope exactly 1 on the one-step prediction), the mutational load at intermediate $k$, and the reproductive value as
+$k \to \infty$. The earlier Results 2b (linear), 2c (fitness classes) and 2d (fragility) are approximations to it.
 
-*Interpretation (the user's point that fitness should be "accounted for" as an inherited
-trait).*
-* **Long-term advantage.** The selective advantage of a fitness deviation, summed over
-  the future, is $\delta/(1-\beta_*)$, not $\delta$. Heritability of fitness amplifies
-  selection.
-* **Recombination halves transmission.** It lowers $\beta_*$ twice. Co-adapted
-  combinations break ($\beta_r < \beta_c$, epistasis). And a recombinant carries only
-  half of the individual's genome, which gives the factor 1/2 even with perfectly
-  additive fitness.
-* **Who wins in the long run.** Under recombination, today's fittest individuals have a
-  smaller long-term edge. Lineages that transmit fitness better are favoured, which is
-  second-order selection on transmission.
+**Result 2b [derived; linear approximation].** To first order in $\delta = w/\bar w - 1$,
+$c_k(\delta) = 1 + \delta\,(1-\beta_*^k)/(1-\beta_*)$ with $\beta_* = (1-r)\beta_c + r\beta_r/2$. Recombination lowers
+transmission twice: co-adapted combinations break ($\beta_r < \beta_c$), and a recombinant carries half of the genome.
+*(revised)* It fails beyond a few generations because fitness at mutation–selection balance is strongly skewed: the dropped
+term contributes $\propto E[\delta^3]/\mathrm{Var}(\delta)$, which is negative. In the grid,
+cor(predicted, observed `lineage_slope`) = −0.047 over 225 runs (median observed/predicted 0.27). The single-seed table of the
+earlier version is dropped. Its predicted values averaged $A_K(\beta)$ over lines, which inflates long lags (Jensen).
 
-*Check, and the limits of the first-order form.* Same population (seed 11, $N = 1000$,
-$\mu = 0.5$, constant environment), lineage slope observed vs predicted:
+**Result 2c [derived; partly checked, revised].** With fitness classes and a Markov assumption, $c_k = (DT)^k\mathbf 1$,
+$D = \text{diag}(w_a/\bar w)$, $T = (1-r)T_\text{clonal} + rT_\text{rec}$. For large $k$, $c_k(a)$ is proportional to the
+reproductive value of class $a$. In evonet fitness is a function of $d$, so the classes are exact and $T$ is counted
+(`-trans`).
 
-| lag $K$ | 1 | 2 | 5 | 20 |
-|---|---|---|---|---|
-| no recombination: observed / predicted | 0.95 / 1 | 1.74 / 1.97 | 2.41 / 4.76 | 3.48 / 17.5 |
-| crossover 0.5: observed / predicted | 1.00 / 1 | 1.32 / 1.70 | 2.28 / 2.81 | 1.97 / 3.79 |
+*Check* (`run_grid.py --design transmission`, `analyze_transmission.py`; 9 conditions × 10 runs, $N = 1000$, 40 cohorts per
+run followed for 100 generations). Expected contribution after 100 generations, observed (95% CI) / predicted:
 
-At $K = 1$ the result is exact ($c_1 = 1 + \delta$), and the simulation agrees. For larger
-$K$ the linearisation fails, because it needs $K|\delta| \ll 1$. Fitness distributions
-at mutation–selection balance are strongly skewed, with a tail of deleterious mutants: a
-lineage with $\delta = -0.2$ leaves $0.8^{20} \approx 0.01$ descendants after 20
-generations, not the negative number the linear formula gives. The dropped term in the
-recursion is $A_{k-1}\beta_*\delta^2$. Its contribution to the slope,
-$\propto E[\delta^3]/\mathrm{Var}(\delta)$, is negative for negatively skewed fitness.
+| condition | class 1 | class 2 |
+|---|---|---|
+| μ 2, clonal | 0.04 (0.02–0.06) / 0.14 | |
+| μ 2, crossover | 0.56 (0.54–0.58) / 0.58 | |
+| μ 2, free | 0.57 (0.56–0.59) / 0.58 | 0.35 (0.31–0.39) / 0.40 |
+| μ 0.5, crossover | | 0.31 (0.22–0.39) / 0.44 |
+| μ 0.05, free | 0.52 (0.46–0.58) / 0.58 | |
 
-**Result 2c [derived].** Without linearising: let $T(a \to b)$ be the probability that
-an offspring of a parent in fitness class $a$ falls in class $b$ (mutation and
-recombination; mean field for the mate). Let $D = \text{diag}(w_a/\bar w)$. In a
-stationary population, the expected contributions after $k$ generations are
+*(revised)* The class-only prediction holds for class 1 with recombination at $\mu = 2$ and for class 0 everywhere (within 0.01).
+For other classes and conditions it is too high at long lags. Theorem 4 of the note proves that lumping genotypes into classes
+always over-predicts the unfit classes (Jensen). The clonal class-1 failure has a specific cause: 74–76% of class-1 individuals
+in clonal runs are control-bit knock-outs (`p_better` = 0.0005 exactly). Their only route back is the same control bit, so
+99.94% of them leave no descendants after 100 generations. The genotype-level spine formula predicts 0.050 where 0.041 is
+observed (μ = 2), with nothing fitted.
 
-$$c_k = (D\,T)^k\,\mathbf 1 ,$$
+### 3.3 Inherited fragility, and how recombination limits it
 
-and for large $k$, $c_k(a) \propto v(a)$, where $v$ is the right Perron vector of $DT$
-(its eigenvalue is 1 when the mean fitness is stationary):
-**Fisher's reproductive value of fitness class $a$**. The long-term fitness of an
-individual is its reproductive value, not its fitness. Recombination enters through $T$.
-This links idea 2 to Result 1b and to Smerlak (2021): both are statements about
-reproductive value, of genotypes (idea 1) and of fitness classes under transmission
-(idea 2).
+**Result 2d [derived; slope test inconclusive, revised].** Equally fit genotypes differ in fragility: their one-step
+prediction $\epsilon_g^{(k)}$ deviates from the class mean (it depends on $k$ through $v_{k-1}$). If fragility is inherited with
+regression $\rho$ per line, the deviation of the true contribution is $\Delta c_k(g) \approx A_k\epsilon_g^{(k)}$,
+$A_k = (1-\rho^{k-1})/(1-\rho)$, so $A_1 = 0$ and $A_2 = 1$ exactly.
 
-In evonet fitness is a function of the number of mismatches $d$, so the classes are exact and
-$T$ is counted, not binned (`-trans`). For an individual of class $a$, as first or second parent,
-$T = (1-r)T_\text{clonal} + r\,T_\text{rec}$, where $T_\text{rec}(a\to\cdot)$ is the class
-distribution of recombinants with one parent in $a$.
+**Recombination operator (exact; Theorem 6 of the note).** With mates in linkage equilibrium, every genotype trait decomposes
+into gene-set components $A$, each passed on with factor $(1-r) + r\kappa(A)$, where $\kappa(A) = 2^{-|A|}$ (free) or
+$\tfrac12 - \text{span}(A)/(2(n-1))$ (crossover). So fragility persists at most with factor $1 - r/2$ per generation, and its
+cumulative effect is at most $2/r$ generations' worth: 4 at $r = 1/2$, 2 under obligate sex. The measured
+$\rho_\text{rec}/\rho_\text{clonal} \approx 0.71$ implies that about 70% of the variance in fragility is additive across genes.
 
-*Assumption.* Fitness class is Markov: given the parent's fitness, its genotype carries no
-further information about its descendants. Idea 1 says this is false, because genotypes of
-equal fitness differ in fragility. Result 2d treats the correction.
+**One deleterious allele** (Proposition 8): long-term contribution relative to a fit individual $a(1-q)/(1-aq)$, $q = 1 - r/2$.
+Predicted 0.197 / 0.380 / 0.551 / 0.711 at $r$ = 0.1 / 0.25 / 0.5 / 1 (free recombination), observed 0.194 / 0.385 / 0.549 /
+0.700, nothing fitted. **[checked]**
 
-**Result 2d [derived, first order; checked].** Let $h_g(b)$ be the probability that an
-offspring of genotype $g$ (class $a$) falls in class $b$. If only class mattered from the
-offspring on,
-$$c_k(g) = \frac{w_a}{\bar w}\sum_b h_g(b)\,v_{k-1}(b),\qquad v_k = (DT)^k\mathbf 1 .$$
-Write $\epsilon_g$ for the deviation of this one-step prediction from the mean of equally fit
-individuals. If fragility is inherited with regression $\rho$ per parental line, each later
-generation adds a further $\rho$-fold share, and the deviation of the true contribution is
-$$\Delta c_k(g) \approx A_k\,\epsilon_g,\qquad A_k = \frac{1-\rho^{\,k-1}}{1-\rho}.$$
-This has the form of Result 2b with fragility in place of fitness. A recombinant passes back
-weight 1/2 to each parent, so $\rho = (1-r)\rho_c + r\rho_r/2$. At $r = 1/2$, $\rho \le 3/4$ when
-$\rho_c, \rho_r \le 1$, so $A_\infty \le 4$: **recombination caps how long a lineage profits from
-being robust at about four generations' worth**. In clonal lineages $\rho \approx 1$ and the
-advantage accumulates. At $k = 1$ fragility has no effect: only the parent's own fitness counts.
+*Slope test (revised).* The earlier table compared observed slopes of contribution on $\epsilon_g$ with $A_k$. Both reviews
+found problems:
 
-*Two equally fit clones.* Let $\bar w_i(t)$ be the mean fitness at generation $t$ of a population
-founded by genotype $i$ alone. Without recombination the log odds of the two clones change by
-$\ln(\bar w_1(t)/\bar w_2(t))$ per generation (exact for infinite $N$). The first terms are the
-difference in one-generation transmission; later terms approach the difference in load. Since
-load depends on the rate $u\,p_\text{worse}$ of harmful mutations and not on their severity
-(Haldane–Muller), **one-generation transmission can rank two genotypes in the wrong order**.
+* At $k = 2$ the slope must be 1 under any hypothesis. Observed: 0.70 ± 0.40 (μ 2, clonal), 0.53 ± 0.30 (μ 2, free; excludes 1).
+  For μ 2 clonal, observed/$A_k$ is a constant 0.68–0.70 at $k$ = 2, 5, 10, 20: an attenuation of the estimator, not a failure of
+  the $\rho$ recursion.
+* An instrumental-variable estimator gives systematically lower slopes than OLS (k = 100: 7.4 ± 0.5 against 9.0, μ 2 clonal;
+  2.0 ± 0.8 against 2.8, crossover; 1.4 ± 0.9 against 2.0, free; $A_k$ = 9.1, 2.7, 2.7).
+* $A_k$ was a mean of $A(\rho)$ over runs; the run-level uncertainty in $\rho$ (±0.016 at μ 0.5 clonal gives $A_{100}$ from 17 to
+  35) was not propagated. The recombining μ 0.5 rows (±1.6 to ±2.6) cannot distinguish $A_k$ from 1 or 0.
+* A re-run with 10× offspring per individual changed the observed clonal slopes (3.7 / 4.7 at $k$ = 5 / 10, against 2.3 / 4.0) by
+  about as much as the theories differ (exact spine slopes 2.44 / 4.12; first-order draft 3.37 / 5.86).
 
-*Checks of 2c and 2d within evolving populations* (`run_grid.py --design transmission`,
-`analyze_transmission.py --persist`; 9 conditions x 10 runs, $N = 1000$, constant environment,
-every individual of 40 cohorts per run followed for 100 generations).
+So the qualitative pattern (growth without recombination, a low plateau with it) is seen, but the quantitative test is
+inconclusive. It needs more cohorts, both estimators with the $k = 2$ calibration, and propagated uncertainty.
 
-1. **Class-level prediction (2c), nothing fitted.** Expected contribution after 100 generations
-   of an individual one mismatch below the optimum, observed (95% CI) / predicted:
+*Size of the effect.* In clonal populations, one fitness class costs a factor of about 25 in long-term contribution; the spread in
+fragility among equally fit individuals about 1.6 (most robust fifth 0.46 ± 0.08 and 0.60 ± 0.12 more descendants per head than
+the most fragile fifth after 100 generations, μ 0.5 and 2). With recombination the class penalty shrinks to about 2 and fragility
+almost vanishes (0.01–0.04).
 
-   | $\mu$ | clonal | crossover | free |
-   |---|---|---|---|
-   | 2 | 0.04 (0.02-0.06) / 0.14 | 0.56 (0.54-0.58) / 0.58 | 0.57 (0.56-0.59) / 0.58 |
+### 3.4 Two equally fit clones: who wins depends on time
 
-   With recombination the prediction holds at every lag. An unfit individual keeps
-   more than half the average long-term contribution, because recombination moves its genes
-   into fit backgrounds. In clonal populations it is almost a dead end. There the class-only
-   theory is right for short lags but about three times too high at long ones: the
-   Markov assumption fails, as 2d expects. (Class-0 predictions are within 0.01 everywhere.)
+**Result 2e [derived; checked; Theorem 5 of the note].** Without recombination the log odds of two clones change by
+$\ln(\bar w_1(t)/\bar w_2(t))$ per generation (exact for infinite $N$). Over the first generations the clone with milder
+harmful mutations (higher one-generation transmission, ranked by $U\bar s$) gains. Over $1/\bar s$ to $1/(1-\rho)$ generations
+the clone with *fewer* harmful mutations wins, whatever their size (Haldane–Muller; ranked by $U$). If the numbers are equal, the
+milder clone keeps a finite head start of $U\,\Delta E[(1-s)/s]$ in log odds.
 
-2. **Fragility (2d).** Equally fit individuals of the same cohort: slope of contribution on the
-   one-step prediction, observed / $A_k$ from the separately measured $\rho$.
+*Check* (`compete.py`, `compete_timecourse.py`; 150 optimal networks from independent runs, $N = 1000$, $\mu = 0.5$, clonal,
+500 vs 500, 20 competitions per pair; predictions from separate runs of each network alone).
 
-   | $\mu$, recombination | $\rho$ | $k=5$ | $k=10$ | $k=20$ | $k=100$ |
-   |---|---|---|---|---|---|
-   | 0.5, none | 0.96 | 2.1 +- 1.3 / 3.8 | 6.4 +- 2.0 / 7.7 | 8.6 +- 4.5 / 13.5 | 17.8 +- 4.8 / 29.3 |
-   | 0.5, crossover | 0.66 | 2.1 +- 2.2 / 2.4 | 2.1 +- 2.5 / 2.9 | 2.4 +- 2.6 / 3.0 | 2.4 +- 2.6 / 3.0 |
-   | 0.5, free | 0.68 | 1.3 +- 1.6 / 2.5 | 2.8 +- 1.5 / 3.0 | 2.7 +- 1.7 / 3.1 | 2.6 +- 1.7 / 3.1 |
-   | 2, none | 0.89 | 2.3 +- 0.5 / 3.4 | 4.0 +- 0.7 / 5.9 | 5.6 +- 0.9 / 8.0 | 9.0 +- 1.3 / 9.1 |
-   | 2, crossover | 0.63 | 2.2 +- 0.8 / 2.3 | 2.7 +- 1.0 / 2.7 | 2.8 +- 1.1 / 2.7 | 2.8 +- 1.1 / 2.7 |
-   | 2, free | 0.64 | 1.3 +- 0.5 / 2.3 | 1.9 +- 0.7 / 2.7 | 1.9 +- 0.8 / 2.7 | 2.0 +- 0.8 / 2.7 |
+* 8 pairs in which one network has both higher one-generation transmission and fewer harmful mutations: it holds 98–100% after
+  100 generations (predicted 98–100%).
+* 8 pairs in which the measures conflict (network M: higher one-generation transmission, more but milder harmful mutations):
+  M's mean share, observed / predicted, is 0.502/0.504, 0.503/0.508, 0.488/0.490, 0.420/0.416, 0.233/0.243, 0.159/0.159 at
+  generations 2, 5, 10, 20, 50, 100. The spine formula predicts all 16 pairs at $t = 100$ with correlation 0.99.
 
-   The plateau with recombination and the growth without it are as predicted. The first-order
-   formula is too high for clonal populations at intermediate lags, and at $\mu = 0.5$ also at
-   $k = 100$. *[A single $\rho$ per generation is probably too simple there; not resolved.]*
-   At $\mu = 0.05$ almost all offspring are neutral and neither $\rho$ nor the slope can be
-   measured.
+*(revised) What this shows and does not.* The long-run reversal is large and reproducible. The prediction uses each network grown
+alone in the same simulator, so the agreement checks the clonal bookkeeping ($\ln\bar w_1/\bar w_2$), not the load mechanism
+independently. The predicted short-run advantage of M (0.508 at $t = 5$) is too small to resolve with 20 replicates per pair:
+observed 0.503, about 1 SE above 0.5. **No short-run advantage has been detected.** The pairs are extreme pairs chosen for
+contrast (an existence result), and the time points are truncations of the same trajectories.
 
-   In size: the most robust fifth of equally fit individuals leaves 0.46 +- 0.08 ($\mu = 0.5$)
-   and 0.60 +- 0.12 ($\mu = 2$) more descendants per head than the most fragile fifth after 100
-   clonal generations (average 1), but only 0.01-0.04 more with recombination.
+### 3.5 Ideas 1 and 2 are one idea
 
-*Check of the two-clone prediction* (`compete.py`, `compete_timecourse.py`). 150 optimal networks
-from independent adaptation runs; $N = 1000$, $\mu = 0.5$, no recombination, 500 vs 500, 20
-competitions per pair, predictions from separate runs of each network alone.
-* 8 pairs in which one network has both higher one-generation transmission and fewer harmful
-  mutations: it holds 98-100% after 100 generations (predicted 98-100%).
-* 8 pairs in which the measures **conflict** (network M: higher one-generation transmission
-  but more, milder harmful mutations). M falls below 50% in 7 of 8 pairs (one of them within
-  error of 50%). Mean share of M, observed / predicted:
+To first order in $U$ and $r$, an individual's expected offspring fitness is
+$E[w_\text{offspring} \mid g] \approx (1-r)[(1-U)w(g) + Uq(g)] + r\,\rho_\text{rec}(g)$, where $\rho_\text{rec}(g)$ is the expected
+fitness of recombinants of $g$ with random mates. Idea 1 concerns the mutational part $q(g)$, idea 2 the recombinational part and
+the population-level consequences. Both say that selection acts on how well a genotype transmits fitness, a second-order trait.
+*[conjecture, supported numerically]* With the mate pool held fixed, recombination is a linear operator and Result 1b would
+predict concentration on genotypes with high $\rho_\text{rec}$ (`math/network_dynamics.md` finds this, set mainly by $r$).
 
-  | generation | 2 | 5 | 10 | 20 | 50 | 100 |
-  |---|---|---|---|---|---|---|
-  | | 0.502 / 0.504 | 0.503 / 0.508 | 0.488 / 0.490 | 0.420 / 0.416 | 0.233 / 0.243 | 0.159 / 0.159 |
+*Positioning.* Prior work: van Nimwegen et al. (1999), neutral networks; Wilke et al. (2001), survival of the flattest; Azevedo et
+al. (2006), sex selects for robustness; Martin & Wagner (2009), cis-regulatory complexes under recombination; Klug, Park & Krug
+(2019), recombination on mesa landscapes; Smerlak (2021), evolution maximises reproductive value. New here:
 
-*Data.* Deep mutational scans give $p_\text{worse}$ and the mean mutant fitness for pairs of
-functional variants. 2d predicts that long competitions (mutator strains, RNA viruses) follow
-$p_\text{worse}$, and short ones the mean mutant effect.
+* the spine formula for fitness transmission in a regulatory-network model and its parameter-free checks;
+* the time course of who wins between equally fit genotypes (milder harmful mutations short term, fewer long term);
+* the recombination operator that caps the inheritance of fragility at $2/r$ generations;
+* finite-population corrections (2.3, 2.6);
+* survivor conditioning and the robustness cost of future routes (2.4).
 
-*Prediction* **P2.1:** for short lags, `lineage_slope` at lag $K$ $\approx (1-\beta_*^{K})/(1-\beta_*)$; for long lags use Result 2c,
-with $\beta_c, \beta_r$ from the parent–offspring columns. This is a parameter-free check
-of the theory against the simulations. It assumes a stationary environment and
-approximately linear transmission.
+### 3.6 Clustering of interacting genes
 
-### 3.3 Ideas 1 and 2 are one idea
-
-For an individual with genotype $g$, its expected offspring fitness is, to first order in
-$u$ and $r$,
-
-$$
-E[w_\text{offspring}\mid g] \approx (1-r)\big[(1-u)\,w(g) + u\,q(g)\big] + r\,\rho(g) ,
-$$
-
-where $\rho(g)$ is the expected fitness of recombinants of $g$ with random mates
-(**recombinational neighbourhood quality**). So:
-* **Idea 1** concerns the mutational part of fitness transmission, $q(g)$.
-* **Idea 2** concerns the recombinational part, $\rho(g)$, together with the
-  population-level consequence (Result 2b).
-
-Both say that selection acts on how well a genotype transmits fitness, a second-order
-trait, and not only on its fitness. *[conjecture, to derive]* With the mate pool held
-fixed (mean field), recombination is again a linear operator. Result 1b then applies
-with $K$ replaced by the recombination kernel, which predicts concentration on genotypes
-with high $\rho$ (compare Azevedo et al. 2006: sex selects for robustness).
-
-*Positioning.* Martin & Wagner (2009) showed that under recombination, Wagner-model
-populations evolve "cis-regulatory complexes" that mitigate the deleterious effects of
-recombination. That is the $\rho(g)$ part of 3.3 observed in simulation. Klug, Park &
-Krug (2019) derived exact results on neutral "mesa" landscapes in which recombination
-enhances robustness, through a per-genotype "recombination weight" that plays the role
-of $\rho$. What is new here:
-* the population-level consequence for fitness transmission and long-term fitness
-  (Results 2a, 2b);
-* a parameter-free test of it;
-* the unification with idea 1.
-
-### 3.4 Clustering of interacting genes
-
-With one uniform crossover point among $n-1$ positions, genes $i$ and $j$ are separated
-with probability $r_{ij} = |i-j|/(n-1)$. Under free recombination, $r_{ij} = 1/2$ for
-every pair; without recombination, 0.
-
-*[conjecture]* The recombination load from an epistatic pair is roughly
-$\propto r_{ij}\times(\text{epistasis})\times(\text{linkage disequilibrium})$, so
-selection should concentrate strong interactions between nearby genes. Classical
-modifier theory (the reduction principle: Altenberg & Feldman 1987; Altenberg, Liberman & Feldman 2017) makes the
-analogous prediction for recombination modifiers.
-
-**P3.1:** `adj_ratio` > 1 only under crossover recombination. Free recombination and
-no recombination are built-in controls (ratio 1).
+With one crossover point among $n-1$ positions, genes $i$ and $j$ are separated with probability $|i-j|/(n-1)$.
+*[conjecture]* Selection should concentrate strong interactions between nearby genes, as modifier theory predicts for
+recombination modifiers (Altenberg & Feldman 1987; Altenberg, Liberman & Feldman 2017). **P3.1:** `adj_ratio` > 1 only under
+crossover recombination; free recombination and no recombination are controls. Untested.
 
 ## 4. Tests with real data
 
 | prediction | what to measure | data (status) |
 |---|---|---|
-| Result 0: neutrality of regulatory mutations rises with sequence length or number of sites | fraction of single mutations with an expression effect, against promoter or enhancer length | Vaishnav et al. 2022 promoter model, all single mutants of native and random promoters (data public) |
-| P1.1–P1.2: native sequences have better neighbourhoods than equal-expression random sequences | mean mutant expression-fitness $q$, native vs random sequences matched on expression | the same model; fitness is expression distance to the native level |
-| P1.1 across $N_e\mu$: the effect is larger in species with larger $N_e\mu$ | $\Delta q$ in yeast vs fly vs human regulatory sequences | MPRA or deep mutational scans of enhancers and promoters in several species *(to collect)* |
-| Result 2a/2b: transmission of fitness through recombination | slope of segregant fitness on parental fitness; additive vs epistatic variance; $\beta_r$ | yeast BY×RM: Bloom et al. 2013, 2015; Nguyen Ba et al. 2022 (public) |
-| Result 2b: $\beta_*$ sets the long-term response | response to selection in sexual vs asexual populations | McDonald et al. 2016, experimental evolution with and without sex |
-| P3.1: interacting genes cluster where crossovers would separate them | genomic distance and recombination rate between gene pairs with genetic interactions vs random pairs | yeast genetic interaction map (Costanzo et al. 2016 *(to verify)*), yeast recombination maps; precedent: essential and co-expressed genes cluster in low-recombination regions of yeast (Pál & Hurst 2003) |
-| Result 2b in nature: fitness is heritable | additive genetic variance in fitness, which bounds $\beta$ | Bonnet et al. 2022: wild animal pedigrees, 19 populations |
+| Result 0, P-D1: regulatory neutrality rises with the number of sites; bimodal DFE | single-mutant effects against promoter or enhancer length | Vaishnav et al. 2022 promoter model (public) |
+| P9 (idea 1): natural sequences have fewer harmful mutations than random ones of matched function, mostly large-effect | fraction of deleterious single mutants, natural vs matched random | the same model |
+| Theorem 4 (2.2): equally functional backgrounds differ in fragility, mainly by the number of harmful mutations | per-background DFE | four GFP orthologs, Gonzalez Somermeyer et al. 2022 (public) |
+| P-D2: deleterious regulatory mutations combine antagonistically or additively | double-mutant epistasis in promoters | Lagator et al. 2017; Kemble et al. 2020 (public). Published analyses report mostly negative epistasis, so this prediction may fail |
+| Result 2e: robust (fewer harmful mutations) genotypes win long competitions under mutagenesis; mild ones win short ones | competitions over > 30 generations | VSV, Sanjuán et al. 2007: competitions ran about 4–8 generations, and the difference in deleterious rate was not significant. A prediction for a new experiment |
+| Results 2a–2b: transmission of fitness through recombination | segregant fitness on parental fitness | yeast BY × RM: Bloom et al. 2013, 2015; Nguyen Ba et al. 2022 (public) |
+| Result 2b: recombination changes the response to selection | sexual vs asexual populations | McDonald et al. 2016 |
+| P3.1: interacting genes cluster where crossovers would separate them | genomic distance of interacting gene pairs | yeast genetic-interaction map, recombination maps; precedent Pál & Hurst 2003 |
+| fitness is heritable in nature | additive genetic variance in fitness | Bonnet et al. 2022, 19 wild populations |
 
 ## 5. Next steps
 
-1. Exact checks with evonet's own map: for tiny systems ($n = 2$–3, $b = 3$, at most
-   $2^{18}$ genotypes) compute $MW$ exactly and compare with simulations at large $N$.
-2. Add columns: parent–offspring intercept and clonal slope $\beta_c$ (for $\ell$ and
-   P2.1).
-3. Finite-$N$ theory for the crossover between Results 1a and 1b.
-4. Mean-field derivation of 3.3 for recombination.
+1. Idea 1: runs from random optimal genotypes for the $tU$ clock; shifts applied to equilibrium populations (P7); competitions
+   between optimal networks matched on $\nu$ (P5); a finite-$N$ correction for $\Delta\nu$ (2.3).
+2. Idea 2: more cohorts for the fragility slope; report OLS and IV with the $k = 2$ calibration and propagated uncertainty.
+3. `-p 2` runs for P-E1.
+4. Real-data analyses (Section 4).
 
-## Verified references
-
-* Kondrashov AS (1988) Deleterious mutations and the evolution of sexual reproduction.
-  *Nature* 336:435–440. *[standard reference; not re-verified here]*
-
-* Quasi-stationary distributions (Result 1c): Darroch & Seneta (1965) *J Appl Probab*
-  2:88–100; review: van Doorn & Pollett (2013) *Eur J Oper Res* 230:1–14. *[standard
-  results; not re-verified here]*
+## References
 
 Checked against PubMed or publisher records (abstracts only for most):
 
 * van Nimwegen, Crutchfield & Huynen 1999, PNAS. doi:10.1073/pnas.96.17.9716
-* Azevedo et al. 2006, Nature. doi:10.1038/nature04488
-* Ciliberti, Martin & Wagner 2007, PNAS. doi:10.1073/pnas.0705396104
-* Vaishnav et al. 2022, Nature. doi:10.1038/s41586-022-04506-6
-* Bloom et al. 2013, Nature. doi:10.1038/nature11867 ; Bloom et al. 2015, Nat Commun. doi:10.1038/ncomms9712
-* Nguyen Ba et al. 2022, eLife. doi:10.7554/eLife.73983
-* McDonald, Rice & Desai 2016, Nature. doi:10.1038/nature17143
-* Chapel & de Boer 2026, Genome Biol Evol. doi:10.1093/gbe/evag196
-* Papadadonakis, Kioukis, Karageorgiou & Pavlidis 2024, PeerJ. doi:10.7717/peerj.17918
-* Smerlak 2021, J Theor Biol. doi:10.1016/j.jtbi.2021.110699
-* Martin & Wagner 2009, Genetics. doi:10.1534/genetics.109.104174
-* Forster, Adami & Wilke 2006, J Theor Biol. doi:10.1016/j.jtbi.2006.06.020
 * Wilke et al. 2001, Nature. doi:10.1038/35085569
 * Sella & Hirsh 2005, PNAS. doi:10.1073/pnas.0501865102
-* Klug, Park & Krug 2019, PLoS Comput Biol. doi:10.1371/journal.pcbi.1006884
-* Altenberg & Feldman 1987, Genetics. doi:10.1093/genetics/117.3.559 ; Altenberg, Liberman & Feldman 2017, PNAS. doi:10.1073/pnas.1619655114
+* Azevedo et al. 2006, Nature. doi:10.1038/nature04488
+* Forster, Adami & Wilke 2006, J Theor Biol. doi:10.1016/j.jtbi.2006.06.020 *(the "$N\mu \gtrsim 30$" threshold quoted in the
+  earlier version is not verified; removed until checked against the full text)*
+* Ciliberti, Martin & Wagner 2007, PNAS. doi:10.1073/pnas.0705396104
+* Sanjuán et al. 2007, PLoS Genet. doi:10.1371/journal.pgen.0030093
+* Martin & Wagner 2009, Genetics. doi:10.1534/genetics.109.104174
 * Frank 2012, J Evol Biol. doi:10.1111/j.1420-9101.2012.02498.x
-* Huerta-Sanchez & Durrett 2007, Theor Popul Biol. doi:10.1016/j.tpb.2006.10.006
-* Pál & Hurst 2003, Nat Genet. doi:10.1038/ng1111
+* Bloom et al. 2013, Nature. doi:10.1038/nature11867 ; Bloom et al. 2015, Nat Commun. doi:10.1038/ncomms9712
+* McDonald, Rice & Desai 2016, Nature. doi:10.1038/nature17143
+* Lagator et al. 2017, eLife. doi:10.7554/eLife.25192
+* Klug, Park & Krug 2019, PLoS Comput Biol. doi:10.1371/journal.pcbi.1006884
+* Kemble et al. 2020, Sci Adv. doi:10.1126/sciadv.abb2236
+* Smerlak 2021, J Theor Biol. doi:10.1016/j.jtbi.2021.110699
+* Gonzalez Somermeyer et al. 2022, eLife. doi:10.7554/eLife.75842
+* Vaishnav et al. 2022, Nature. doi:10.1038/s41586-022-04506-6
+* Nguyen Ba et al. 2022, eLife. doi:10.7554/eLife.73983
 * Bonnet et al. 2022, Science. doi:10.1126/science.abk0853
+* Papadadonakis, Kioukis, Karageorgiou & Pavlidis 2024, PeerJ. doi:10.7717/peerj.17918
+* Chapel & de Boer 2026, Genome Biol Evol. doi:10.1093/gbe/evag196
+* Altenberg & Feldman 1987, Genetics. doi:10.1093/genetics/117.3.559 ; Altenberg, Liberman & Feldman 2017, PNAS.
+  doi:10.1073/pnas.1619655114
+* Pál & Hurst 2003, Nat Genet. doi:10.1038/ng1111
+* Huerta-Sanchez & Durrett 2007, Theor Popul Biol. doi:10.1016/j.tpb.2006.10.006
+
+Standard references, not re-verified here: Kondrashov (1988) Nature 336:435–440; quasi-stationary distributions in continuous
+time, Darroch & Seneta (1967) J Appl Probab 4:192–196; review van Doorn & Pollett (2013) Eur J Oper Res 230:1–14.
