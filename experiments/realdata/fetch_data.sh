@@ -18,6 +18,9 @@ done
 curl -sSL -o "$D/promoter/lagator_fig3-data1.xlsx" \
      https://cdn.elifesciences.org/articles/25192/elife-25192-fig3-data1-v2.xlsx
 
-# Kemble et al. 2020 Sci Adv (doi:10.1126/sciadv.abb2236) Data S1 is behind a
-# browser check on both PMC and science.org; download it by hand into
-# $D/promoter/ if needed.
+# Kemble et al. 2020, Sci Adv 6:eabb2236 (doi:10.1126/sciadv.abb2236), Data S1, from the Europe PMC
+# supplementary archive (the PMC and publisher pages sit behind a browser check).
+mkdir -p "$D/promoter/kemble_s1"
+curl -sSL -o "$D/promoter/kemble_supp.zip" \
+     "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7269641/supplementaryFiles?includeInlineImage=false"
+unzip -o -q "$D/promoter/kemble_supp.zip" -d "$D/promoter/kemble_s1"

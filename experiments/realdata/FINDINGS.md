@@ -1,8 +1,9 @@
 # Real-data tests (December 2026)
 
 Scripts: `fetch_data.sh` (downloads into `results/realdata/`), `analyze_gfp.py`,
-`analyze_lagator.py`, `sim_neighbour_test.py` (the model counterpart of the GFP tests).
+`analyze_lagator.py`, `analyze_kemble.py`, `sim_neighbour_test.py` (the model counterpart of the GFP tests).
 Outputs: `results/realdata/gfp/analysis_gfp.txt`, `results/realdata/analysis_lagator.txt`,
+`results/realdata/analysis_kemble.txt`,
 `results/realdata/sim/analysis_sim.txt`.
 
 ## Data
@@ -15,10 +16,18 @@ Outputs: `results/realdata/gfp/analysis_gfp.txt`, `results/realdata/analysis_lag
 * **λ PR promoter** (Lagator et al. 2017, eLife 6:e25192, doi:10.7554/eLife.25192): 141 random
   double mutants of the PR cis-regulatory element with both single mutants, six biological
   replicates, with and without the CI repressor (Figure 3, source data 1).
-* **Not analysed:** Kemble et al. 2020 (Sci Adv, doi:10.1126/sciadv.abb2236), double mutants in
-  two promoters of the arabinose pathway. Its Data S1 is behind a browser check on both PMC and
-  the publisher's site; it has to be downloaded by hand. This is the dataset closest to the
-  network model (mutations in the regulation of two different genes), so it matters for P-D2.
+* **Two promoters, two genes** (Kemble et al. 2020, Sci Adv 6:eabb2236, doi:10.1126/sciadv.abb2236,
+  Data S1, from the Europe PMC supplementary archive): every point mutation in the −35 and −10
+  hexamers of PLtetO-1 (driving araA) and PLlacO-1 (driving araB) of the E. coli L-arabinose pathway,
+  36 per promoter, all 72 single-promoter mutants and all 1,296 combinations (one mutation in each
+  promoter). Fitness is log relative fitness to the wild type per generation (Frel), the median over
+  tens to thousands of barcodes, with bootstrap 95% CIs. Environments Env1–3 differ in inducer
+  levels; Env1* is the authors' preliminary run at the Env1 levels (a replicate); EnvNoAra lacks
+  arabinose (control). 133 cells hold the formula `=-Inf` (Excel shows `#NAME?`): barcodes lost during
+  the competition, i.e. fitness below detection. They are censored low values (23 medians in Env1, 3 in
+  Env1*, 2 in Env3, none in Env2), not missing ones. Data S2 gives each mutation's fitted change in enzyme
+  activity, used to split pairs by direction (33 araA and 32 araB mutations lower expression; C11A, G7C,
+  G7T, and for araB also A6T, raise it).
 
 Thresholds: neutral = log10 effect ≥ −0.1; harmful = < −0.3 (two-fold, the authors' cut-off);
 non-functional = below the dip between the dark and bright modes of each library's
@@ -153,12 +162,87 @@ repressed (higher = harmful). Single classes: |log10 f| > log10 1.2 and t-test p
   P-D2's "< 1%" clause, at least for the repressed state.
 * With CI, calling lower expression "beneficial" treats promoter-weakening mutations as good; for a
   switch, fitness should combine both environments. We report the environments separately.
-* **A narrower prediction, stated after the fact:** in the model, fitness exp(−d/s) makes log
-  fitness additive across mismatched genes, while here both mutations sit in one 50-bp element whose
-  binding energies add and whose expression is a sigmoid of energy (Lagator et al.'s explanation of
-  the synergy). The model has no graded expression within one element. A restricted P-D2, for
-  harmful mutations in the regulation of *different* genes, is untested; Kemble et al. 2020 (two
-  promoters, two genes) is the test.
+* **Why it fails, and a revised hypothesis stated after the fact.** Both mutations sit in one 50-bp
+  element whose binding energies add and whose expression is a sigmoid of energy (Lagator et al.'s
+  explanation of the synergy). The model's Boolean output is the step-function limit of that sigmoid: a
+  second hit to a gene that is already switched cannot add harm, so within one element the model predicts
+  antagonism, and the data contradict it. The cause is graded expression, which the model lacks. A
+  revised hypothesis, H-D2′ (harmful mutations in the regulation of *different* genes do not combine
+  synergistically), is post hoc; Kemble et al. 2020 below is consistent with it but does not test it.
+
+## Two promoters (Kemble et al. 2020): harmful pairs across genes
+
+Every double combines a mutation in the araA promoter with one in the araB promoter: two genes, but one
+phenotype (flux through the pathway), and no regulation between them. Classes per environment:
+harmful = Frel < −0.01 with CI < 0, or Frel = −∞; neutral = |Frel| < 0.01; beneficial = Frel > 0.01 with
+CI > 0 (sensitivity: 0.005 and 0.02). Epistasis ε = F_AB − F_A − F_B (multiplicative null, as for λ PR),
+SE from the CI half-widths (upper half where the lower bound is −∞). The wild type is not at an optimum in
+any environment: most singles are beneficial in Env1 (63 of 72) and Env3 (47); in Env2 AraA limits flux,
+so most mutations, which lower expression, are harmful (35 harmful, 33 neutral, all neutral ones in araB,
+4 beneficial).
+
+| env | harmful alleles araA / araB | harmful pairs (finite) | significant antag / syn | with SE × 1.9 | censored doubles | mean ε [allele bootstrap] | t-test over araB alleles, one-sided p |
+|---|---|---|---|---|---|---|---|
+| Env1* | 3 / 4 | 12 (10) | 7 / 0 | 4 / 0 | 2 | +0.067 [+0.027, +0.140] | 0.04 |
+| Env1 | 3 / 4 | 12 (4) | 1 / 0 | 1 / 0 | 2, plus 6 pairs with a −∞ single | +0.023 | 0.12 |
+| Env2 | 32 / 3 | 96 (96) | 56 / 0 | 37 / 0 | 0 | +0.029 [+0.008, +0.068] | 0.13 |
+| Env3 | 18 / 5 | 90 (88) | 60 / 0 | 41 / 0 | 2 | +0.049 [+0.021, +0.077] | 0.018 |
+| EnvNoAra | 3 / 3 | 9 (9) | 2 / 1 | 1 / 0 | 0 | +0.024 [−0.009, +0.063] | 0.13 |
+
+* **Our analysis matches the authors'.** With "harmful" = CI < 0 (any size), the antagonistic share is
+  1/1, 131/132 and 60/60 in Env1–3, against the paper's 100%, 97% and 98%.
+* **No significantly synergistic harmful pair in any arabinose environment**, at any threshold, with
+  SEs inflated 1.9-fold, or using the wider side of each CI (review C). The censored doubles do not change
+  this: none is significantly worse than additive, though in Env1 and Env1* one each has a synergistic
+  point estimate (below detection while the additive prediction is above it). They are all pairs of two
+  expression-raising mutations (the toxic, overshoot regime), and their epistasis cannot be estimated.
+  The control without arabinose has one synergistic pair of three significant.
+* **The evidence is narrower than the pair counts.** The design is a full factorial, and harmful araB
+  alleles are few (3 in Env2, 5 in Env3). With araB alleles as the units, mean antagonism is supported in
+  Env3 (one-sided p = 0.018; crossed random-effects model, review C: p = 0.016) but not in Env2 (p = 0.13;
+  REML 0.14), where it comes mainly from one allele, A4C (mean ε +0.068 against +0.009 and +0.011 for C11A
+  and G7T, which only just pass the threshold; at threshold 0.02 the Env2 set is A4C alone). Matchings
+  that use each allele once give 3 and 5 antagonistic pairs, none synergistic (one-sided sign test 0.12 and
+  0.03; n is capped by the number of araB alleles). Env2 and Env3 share alleles.
+* **Direction of harm.** Only one harmful araB allele (A4C) lowers AraB. So loss × loss pairs (32 in Env2,
+  15 in Env3) all involve A4C; the rest combine an araA mutation that lowers AraA with an araB mutation
+  that *raises* AraB (harmful through expression cost or overshoot), and in Env1/Env1*/EnvNoAra every
+  harmful allele raises expression.
+* **Masking.** Taken literally, a minority of doubles are no worse than the worse single (26 of 96 in
+  Env2, 33 of 88 in Env3); most are not *significantly* worse (72 of 96, 76 of 88). Masking is strongest
+  when an araA loss is paired with an araB increase (59 of 64 in Env2: once AraA is gone the AraB level
+  hardly matters), weaker for loss × loss (13 of 32). The lowest finite fitness is a detection limit in
+  Env1, Env1* and Env3, not a biological floor; only Env2 shows a plateau (growth on casamino acids).
+* **The CIs are too narrow.** Env1 and Env1* (same inducers, separate competitions) agree (correlation of ε
+  0.954; 962 of 962 pairs significant in both have the same sign), but the differences are 1.9 times the
+  combined SE. Part of this is a scale difference between runs (effects 1.3 times larger in Env1); after
+  removing it the excess is 1.2–1.5 times, depending on how the scaling is handled. The 1.9× column is
+  therefore a conservative check, and applying the Env1 calibration to Env2/Env3 is an assumption.
+* **Neutral pairs.** At |Frel| < 0.01 the only neutral pair is in the no-arabinose control. At < 0.02, 0 of
+  35 (Env2) and 0 of 21 (Env3) neutral pairs are harmful, but the Env2 pairs all share one araA allele
+  (C11A) and the bounds (8% and 13%, assuming independent pairs) are far above 1%. In Env3, 17 of the 20
+  significantly epistatic neutral pairs are synergistic (median ε −0.020): they get worse together, just not
+  past the threshold.
+* **Neutral modifiers.** In Env2, the 33 neutral araB mutations change the effect of harmful araA mutations
+  in both directions (224 of 1,056 significant: 144 aggravate, 80 relieve; with SE × 1.9, 11 and 16).
+* **Contrary or unrelated features.** The paper reports sign epistasis in 31%, 17% and 34% of significant
+  interactions (about 28%, 7% and 28% of all pairs), against at most 0.2% of pairs in the network model
+  (theory/math/network_dynamics.md §3.5); it arises from the flux optimum (ribulose-5-phosphate
+  toxicity). Epistasis changes sign between environments for more than 20% of pairs.
+
+**What this means for P-D2 (reviews C and D).** Kemble is *consistent* with "harmful mutations in the
+regulation of different genes do not combine synergistically", but it is not a test of the network model:
+
+1. The antagonism has a generic explanation: two enzymes feeding one flux, mapped to fitness with a
+   loss-of-function plateau and an optimum (metabolic control theory; Bateson-type masking; the authors'
+   own model, Data S2). Any model with a shared output and a floor predicts it.
+2. In the network model, two harmful mutations in *different* key genes add up (Proposition 9: ε = 0);
+   antagonism there comes from network collapse ("you cannot shut down twice"). Kemble's two genes share
+   one output, which corresponds to the collapse case, not to the different-gene case.
+3. The 97–98% antagonism was published before we looked, and the restriction to different genes was
+   chosen after P-D2 failed on λ PR. It is a post-hoc hypothesis (H-D2′), not a confirmed prediction.
+4. A real test needs within-element and between-gene pairs in one system with one phenotype, and genes
+   with separate outputs.
 
 ## Model counterpart of T2 and T3
 
