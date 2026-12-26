@@ -1,9 +1,10 @@
 # Real-data tests (December 2026)
 
 Scripts: `fetch_data.sh` (downloads into `results/realdata/`), `analyze_gfp.py`,
-`analyze_lagator.py`, `analyze_kemble.py`, `sim_neighbour_test.py` (the model counterpart of the GFP tests).
+`analyze_lagator.py`, `analyze_kemble.py`, `analyze_costanzo.py`, `analyze_vaishnav.py`,
+`sim_neighbour_test.py` (the model counterpart of the GFP tests).
 Outputs: `results/realdata/gfp/analysis_gfp.txt`, `results/realdata/analysis_lagator.txt`,
-`results/realdata/analysis_kemble.txt`,
+`results/realdata/analysis_kemble.txt`, `results/realdata/analysis_costanzo.txt`, `results/realdata/analysis_vaishnav.txt`,
 `results/realdata/sim/analysis_sim.txt`.
 
 ## Data
@@ -294,3 +295,110 @@ than 200 per condition, much smaller at N 50.
 * The earlier version of this section (one snapshot, 20 genotypes) reported that evolved and null ν were
   equal at NU = 10. That was snapshot luck: here 0.978 against 0.969, and the idea-1 equilibrium runs give
   Δν 0.027 (theory §2.3).
+
+## Yeast double deletions (Costanzo et al. 2016): harmful mutations in different genes (Prop. 9)
+
+`analyze_costanzo.py`, output `results/realdata/analysis_costanzo.txt`. Data File S1 (pair-wise SGA
+data: single-mutant fitness f_a, f_b, double-mutant fitness f_ab, ε = f_ab − f_a f_b and its P value) and
+S12 (protein complex standard), Costanzo et al. 2016, Science 353:aaf1420, doi:10.1126/science.aaf1420.
+Harmful: SMF < 0.8 (about 2.7 SD below wild type; results barely change at 0.7 or 0.9); neutral: SMF ≥ 0.95.
+Calls: P < 0.05 and |ε| > 0.08 (the paper's intermediate cut-off). Unit: the measurement, with a bootstrap
+over genes; same-complex CIs resample complexes. Primary set: NxN (deletion × deletion), the complete
+losses Prop. 9 is about. Revised after an independent review (the first version collapsed repeated
+measurements with a majority rule that biased the rates, pooled temperature-sensitive alleles with
+deletions, and had no baseline).
+
+NxN, pairs not sharing a complex:
+
+| stratum | measurements | median ε | SD ε | P(neg) | P(pos) | negative share of calls [95% CI] | median ε_add | P(ε_add > 0.08) |
+|---|---|---|---|---|---|---|---|---|
+| neutral × neutral | 5,819,680 | −0.002 | 0.035 | 0.010 | 0.007 | 0.60 [0.59, 0.61] | −0.002 | 0.01 |
+| harmful × neutral | 1,501,033 | −0.002 | 0.048 | 0.033 | 0.018 | 0.65 [0.64, 0.66] | −0.003 | 0.03 |
+| harmful × harmful | 78,650 | −0.003 | 0.075 | 0.102 | 0.065 | 0.61 [0.59, 0.63] | +0.107 | 0.63 |
+
+(ε_add = f_ab − f_a − f_b + 1, the null of additivity in f itself.)
+
+* **On the multiplicative scale (additive in log fitness, the counterpart of the model's additivity in d
+  under w = e^{−d/s}) harmful pairs in different modules are centred on zero, exactly like neutral pairs**
+  (median ε −0.003 vs −0.002). Significant interactions are more frequent (17% vs 1.7%) because ε spreads
+  more (SD 0.075 vs 0.035), but their sign balance is the same as in neutral pairs (61% vs 60% negative).
+  ExN and ExE give the same picture (63% and 60% negative; baselines 60% and 56%).
+* **The fraction of truly additive pairs cannot be estimated.** Two measurements of the same gene pair
+  correlate at only 0.42 (14,278 pairs; noise SD 0.059, true-ε SD about 0.050); a significant call recurs
+  in 33% (negative) and 24% (positive) of repeats. A world with ε = 0 everywhere and this noise would put
+  about 9% of measurements beyond each ±0.08. So "84% not significant" is lack of power, not evidence of
+  additivity, and the ~10% negative calls are not evidence of synergy beyond the baseline.
+* **The verdict depends on the fitness scale.** If SGA fitness is read as a growth-rate ratio (a Malthusian
+  quantity), additivity of log fitness per generation corresponds to additivity of f itself. On that scale
+  the same pairs are mostly antagonistic (median ε_add +0.107; 63% above +0.08, 3% below −0.08). Colony
+  size is not exactly either scale.
+* **Shared module, complete losses: antagonism (masking).** NxN pairs in the same non-essential complex: 26%
+  positive [17, 46] vs 6% negative [4, 14] (44 complexes; median ε +0.041). This is Prop. 9's collapse case
+  ("you cannot shut down twice").
+* **Shared module, partial losses: synergy.** Temperature-sensitive alleles (hypomorphs) within essential
+  complexes: ExE 68% negative [59, 81] vs 1% positive (55 complexes); ExN 53% vs 5% (26 complexes). Two
+  partial losses in one essential machine combine synergistically. This is graded loss of function, like
+  the λ PR synergy within one element, and lies outside the Boolean model (a gene is on or off).
+* **What this means for Prop. 9 and the model's "no synergy at p = 1".**
+  1. Between modules, the data are consistent with additivity in log fitness on average, but cannot say
+     how many pairs are additive.
+  2. "No synergy" is not supported on the multiplicative scale: about 10% of harmful pairs are called
+     synergistic, at the same sign ratio as neutral pairs; on the additive-f scale it holds (3%).
+  3. The model's random networks predict mostly antagonism for harmful pairs (98% of del × del pairs,
+     `theory/math/network_dynamics.md`); evolved networks with recombination mostly zero. Yeast between
+     modules looks like the second on the log scale and like the first on the additive scale.
+  4. Within a module, complete losses mask each other as the collapse mechanism predicts; partial losses
+     are synergistic, which the model cannot represent.
+* Caveats: gene deletions, not regulatory mutations; most gene pairs have no regulatory link; the reported
+  P values are anti-conservative across repeated measurements (implied SE median 0.024 vs replicate noise
+  0.059; review). Known patterns, from memory and not checked here: positive interactions within
+  non-essential complexes and negative within essential ones were reported by Baryshnikova et al. 2010 and
+  Costanzo et al. 2010/2016; Jasnos & Korona 2007 and He et al. 2010 reported prevalent positive epistasis
+  among deleterious deletions with other assays.
+
+## Native promoter fragments vs random sequences (Vaishnav et al. 2022): idea 1, P9
+
+`analyze_vaishnav.py`, output `results/realdata/analysis_vaishnav.txt`. GEO GSE163045, file
+`GSE163045_MolEvol_seq_data_SCUra_only.splitByOrigID.meanEL.min100Reads.txt.gz` (Vaishnav et al. 2022,
+Nature 603:455, doi:10.1038/s41586-022-04506-6): one test library measured in defined medium (SC-Ura), one
+expression value (EL) per sequence, about 100 cells per sequence, no replicates. All classes share the same
+flanks and experiment. Revised after an independent review.
+
+P9 (idea 1): sequences that evolved under stabilizing selection on expression should have fewer mutations
+of large effect than random sequences of the same expression. Robustness of a sequence = fraction of its
+single-base mutants with |ΔEL| < τ. Comparisons are matched on the parent's EL (8 strata; robustness rises
+steeply with EL near the top of the range) with a cluster bootstrap over parents.
+
+| class | parents | mutants | parent GC | P(\|ΔEL\| ≥ 1) | P(ΔEL ≤ −1) |
+|---|---|---|---|---|---|
+| native 80-bp fragments | 160 | 2,832 | 0.40 | 0.210 | 0.109 |
+| random, one mutant each (rand1) | 936 | 936 | 0.50 | 0.190 | 0.085 |
+| random, unselected start points (ED0), ~18 each | 136 | 2,388 | 0.51 | 0.170 | 0.088 |
+| designed robust (SC-Ura) | 99 | 1,887 | 0.50 | 0.108 | 0.060 |
+| designed fragile (SC-Ura) | 129 | 2,385 | 0.51 | 0.255 | 0.125 |
+
+* **The assay detects robustness.** The authors' model-designed robust sequences have fewer non-robust
+  mutants than fragile ones (EL-matched 0.108 vs 0.232, difference −0.124 [−0.153, −0.095]) and than their
+  own random start points (−0.064 [−0.094, −0.036]).
+* **Native fragments are not more robust than random sequences of matched expression.** EL-matched, the
+  natives' non-robust fraction is *higher*: +0.033 [+0.007, +0.058] against rand1 + ED0. This excess is
+  explained by their AT-richness: in a regression with a cubic in parent EL and parent GC, the native
+  effect is −0.001 [−0.034, +0.026] (GC slope −0.024 per 0.1 GC; AT-rich random sequences are equally
+  fragile). The same holds for large decreases (−0.023 [−0.046, −0.001] after GC).
+* **What can be excluded:** a native advantage larger than about 0.03 in the non-robust fraction, i.e.
+  about 20% of its value (0.18), or about half of what the designed robust sequences achieve.
+* **Heterogeneity among parents is generic.** Raw dispersion of per-parent robustness is higher in natives
+  (χ²/df 2.1 vs 1.3 in ED0 random, τ = 1), but after removing each parent's own measurement shift
+  (centring on the leave-one-out median of its other mutants) it is similar (1.5 vs 1.3; τ = 0.5: 1.4 vs
+  1.4). Robustness varies among equally expressed sequences (Theorem 4's premise), natives or not.
+* **Interpretation.** This is weak evidence against P9, not a refutation:
+  1. 80-bp tiles in a reporter are not the phenotype selection acted on (full promoter, nucleosomes,
+     distance to the start site); robustness is measured around the tile's reporter expression, not around
+     the native expression level.
+  2. Selected robustness on neutral networks needs large N·u (van Nimwegen et al. 1999; theory §2.3:
+     Δν rises with NU). For one yeast promoter N·u per sequence is probably ≤ 1 (estimate, not checked),
+     where the theory predicts little selected robustness.
+  3. A better test in these data: natives of genes with stabilizing-selection signatures against the rest
+     (Vaishnav et al. used model predictions for that contrast). Not done.
+* Novelty: Vaishnav et al. reported model-predicted robustness by gene class and validated designed robust
+  and fragile sequences; whether they compared measured natives with random sequences is not checked.
