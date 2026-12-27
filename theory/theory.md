@@ -63,8 +63,9 @@ not been tested (only $n = 10$).
   bits only.
 * The distribution of fitness effects is bimodal: loss of one gene ($\Delta d = 1$), or collapse of the network to
   silence (large $\Delta d$).
-* Epistasis between deleterious mutations is antagonistic or additive in at least 94% of pairs at $p = 1$. There is
-  no synergistic epistasis at $p = 1$; it appears only with $p > 1$ (prediction P-E1).
+* Epistasis between deleterious mutations is antagonistic or additive in 97–98% of pairs at $p = 1$ *(revised Dec 2026:
+  1000 genotypes per set, `paper2/figures/fig2.py`; the earlier 40-genotype estimate was noisy)*. Synergy at $p = 1$ is
+  rare (2.0–3.4% of harmful pairs, upper 95% limit 5.1%), not absent; strong synergy needs $p > 1$ (prediction P-E1).
 * The mutational load is predicted without free parameters: equilibrium mean fitness 0.9843 predicted against 0.9841
   observed (Haldane–Muller with the measured deleterious rate).
 
@@ -223,16 +224,16 @@ $n = 10$, $b = 10$, $s = 5$, $p = 1$, 5,000 generations, burn-in 1,000, null wal
 * **Constant environment, recombination ($r = 0.5$).** +0.010 to +0.017 in all six $N\mu$ conditions, almost all from fewer
   deleterious neighbours. *(revised)* This contrast compared optimal (recombining) with mostly suboptimal (clonal) populations.
   The equilibrium experiment confirms a smaller recombination effect at matched fitness (2.3). Mechanism: selection on sign
-  structure through recombination load, not Kondrashov-type purging, since epistasis is not synergistic at $p = 1$ (Section 1).
+  structure through recombination load, not Kondrashov-type purging, since synergy is rare at $p = 1$ (2–3% of harmful pairs, Section 1).
   Azevedo et al. (2006) found that recombination selects for robustness in a Wagner-type model.
 * **Shifting environment** (2 of the 10 target genes flipped every 250 generations) *(revised: all conditions and multiplicity
   control; `experiments/analyze_phase.R`, Benjamini–Hochberg over 180 condition × phase intervals, 144 significant at q < 0.05).*
   * Population − null in $P(\text{better})$ splits by $N\mu$, not by $\mu$. For $N\mu \le 5$ it is significantly negative in
-    every condition (pooled over phases, q ≤ 3e-4), as Result 1c predicts.
+    every condition (pooled over phases, q ≤ 3.4e-4, Benjamini–Hochberg over the 18 conditions), as Result 1c predicts.
   * At $N\mu = 50$ it is mixed: positive at $N = 100$, $\mu = 0.5$ (+0.008 clonal, +0.002 crossover), slightly negative at
-    $N = 1000$, $\mu = 0.05$ (q ≈ 0.04–0.05; several phases not significant, crossover at phase 226 positive).
+    $N = 1000$, $\mu = 0.05$ (q ≈ 0.04–0.05; several phases not significant, crossover at phase 226 about zero, +0.0001, q 0.64).
   * At $N\mu = 500$ it is about zero, or positive without recombination (+0.002). At $N = 1000$, $\mu = 0.5$ with crossover or
-    free recombination, phases 1 and 26 are significantly negative (−0.0026, −0.0025).
+    free recombination, phases 1 and 26 are significantly negative (phase 1: −0.0026 crossover, −0.0025 free; phase 26: −0.0008 and −0.0016).
   * Double mutants and staged routes (neutral first step, fitter double mutant) are depleted in the same conditions as single
     mutants. Two steps do not rescue the "more routes upward" sense of idea 1.
   * One generation after a shift, clonal, $N = 1000$, $\mu = 0.05$: single mutants +0.005 [+0.000, +0.009]. The depletion is
@@ -361,7 +362,7 @@ run followed for 100 generations). Expected contribution after 100 generations, 
 For other classes and conditions it is too high at long lags. Theorem 4 of the note proves that lumping genotypes into classes
 always over-predicts the unfit classes (Jensen). The clonal class-1 failure has a specific cause: 74–76% of class-1 individuals
 in clonal runs are control-bit knock-outs (`p_better` = 0.0005 exactly). Their only route back is the same control bit, so
-99.94% of them leave no descendants after 100 generations. The genotype-level spine formula predicts 0.050 where 0.041 is
+99.94% of them leave no descendants after 100 generations. The genotype-level spine formula predicts 0.048 (normalised to population mean 1; 0.050 unnormalised) where 0.041 is
 observed (μ = 2), with nothing fitted.
 
 ### 3.3 Inherited fragility, and how recombination limits it
@@ -417,7 +418,8 @@ milder clone keeps a finite head start of $U\,\Delta E[(1-s)/s]$ in log odds.
   100 generations (predicted 98–100%).
 * 8 pairs in which the measures conflict (network M: higher one-generation transmission, more but milder harmful mutations):
   M's mean share, observed / predicted, is 0.502/0.504, 0.503/0.508, 0.488/0.490, 0.420/0.416, 0.233/0.243, 0.159/0.159 at
-  generations 2, 5, 10, 20, 50, 100. The spine formula predicts all 16 pairs at $t = 100$ with correlation 0.99.
+  generations 2, 5, 10, 20, 50, 100. At $t = 100$ the spine formula correlates with the observed shares at r = 0.998 over all 16 pairs and 0.990 over the 8
+  conflicting pairs. The time course above uses the alone-run Theorem 5 predictor (r = 1.000 and 0.998; `paper2/figures/fig5.py`).
 
 *(revised) What this shows and does not.* The long-run reversal is large and reproducible. The prediction uses each network grown
 alone in the same simulator, so the agreement checks the clonal bookkeeping ($\ln\bar w_1/\bar w_2$), not the load mechanism

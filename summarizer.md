@@ -64,9 +64,9 @@ Each point: hypothesis (H), method (M), answer (A). "Published" marks what was a
   1. P(fitness changes) falls from 0.104 (b 3) to 0.014 (b 31). P × (b−1) ranges from 0.21 to 0.41, not a constant (about 0.28 in the middle of the range). This was tested at n = 10 only.
   2. 95.7% of mutations of random optimal genotypes are neutral; for evolved optima it is 99.2–99.4%.
   3. The distribution of fitness effects is bimodal: loss of one gene, or collapse of the network.
-  4. At least 94% of harmful pairs are antagonistic or additive at p = 1. Synergy needs p > 1 (prediction P-E1, untested).
+  4. 97–98% of harmful pairs are antagonistic or additive at p = 1. Synergy is rare (2.0–3.4% of harmful pairs, upper 95% limit 5.1%; 1000 genotypes per set, `paper2/figures/fig2.py`), not absent as first reported from 40 genotypes. Strong synergy needs p > 1 (prediction P-E1, untested).
   5. Equilibrium mean fitness is predicted as 0.9843 against 0.9841 observed, with no free parameter.
-- **Published:** high neutrality of Wagner-type GRN maps (Ciliberti, Martin & Wagner 2007). **New as far as we know (checked only against the references in `theory/theory.md`):** the 1/(b−1) scaling, and that synergy comes only from the fitness function, not from the network (Proposition 9).
+- **Published:** high neutrality of Wagner-type GRN maps (Ciliberti, Martin & Wagner 2007). **New as far as we know (checked only against the references in `theory/theory.md`):** the 1/(b−1) scaling, and that strong synergy comes from the fitness function while the network itself gives only rare synergy (Proposition 9).
 - **Caveat:** one network size (n = 10). The scaling argument is heuristic.
 
 **H3 (idea 1, weak mutation). When NU → 0, a population has no preference among places of equal fitness.**
@@ -80,7 +80,7 @@ Each point: hypothesis (H), method (M), answer (A). "Published" marks what was a
 - **A.** Yes at large N; no at small N.
   1. Δν (population − null) is 0.011–0.035 clonal and 0.017–0.038 with crossover.
   2. At N 500, NU 100: neutrality 0.990 against 0.992 predicted; mean fitness 0.99822 against 0.99840 predicted.
-  3. At N 50, NU 100: mean fitness 0.97889 against 0.98413 predicted. The theory leaves out drift load.
+  3. At N 50 the observed load exceeds the prediction at every NU: about 2× at NU 10 and up to about 10× at NU ≤ 1 (at NU 100: mean fitness 0.97889 against 0.98413). The theory leaves out drift load (`paper2/figures/fig3.py`).
   4. The prediction that Δν depends on N and U only through NU is falsified: at equal NU, N 500 is more robust than N 50 (for example −0.007, t = −2.9).
   5. Recombination raises robustness by 0.002–0.011 at NU ≥ 10.
 - **Published:** van Nimwegen et al. 1999 (PNAS); Wilke et al. 2001 (Nature); Azevedo et al. 2006 (Nature). **New:** the parameter-free values for a GRN model, and the finite-N failure.
@@ -98,9 +98,9 @@ Each point: hypothesis (H), method (M), answer (A). "Published" marks what was a
 - **Caveat:** a toy model. The toy recombines within places only, while evonet would make A × B hybrids.
 
 **H6 (idea 1, adapting populations). "Better neighbourhood" in the sense of more routes upward is selected against.**
-- **M.** Quasi-stationary distribution under strong selection and weak mutation (Result 1c; Theorem 5). Proposition 7 for environmental shifts. Grid of 36 conditions × 20 runs with shifting targets, Benjamini–Hochberg over 180 intervals (`experiments/run_grid.py`, `experiments/analyze_phase.R`).
+- **M.** Quasi-stationary distribution under strong selection and weak mutation (Result 1c; Theorem 5). Proposition 7 for environmental shifts. Grid of 36 conditions × 20 runs with shifting targets; Benjamini–Hochberg over 18 shifting conditions (pooled) and over 180 condition × phase intervals (`experiments/run_grid.py`, `experiments/analyze_phase.R`).
 - **A.** Yes for Nμ ≤ 5; mixed above.
-  1. Population − null in P(better mutant) is significantly negative in every condition with Nμ ≤ 5 (q ≤ 3·10⁻⁴).
+  1. Population − null in P(better mutant) is significantly negative in every condition with Nμ ≤ 5 (q ≤ 3.4·10⁻⁴).
   2. At Nμ 50 it is mixed. At Nμ 500 it is about zero or slightly positive.
   3. Two-step routes are depleted in the same conditions.
 - **Published:** reproductive-value view, Smerlak 2021 (J Theor Biol). **New as far as we know (checked only against the references in `theory/theory.md`):** survivor conditioning, and the bound b_new ≤ 1 − ν_old after a shift.
@@ -110,8 +110,8 @@ Each point: hypothesis (H), method (M), answer (A). "Published" marks what was a
 - **M.** Theorems 2 and 5 (`theory/math/idea2_transmission.md`). Transmission grid: 9 conditions × 10 runs, N 1000, 40 cohorts. Competitions: 150 optimal networks, 16 pairs, 20 competitions each (`compete.py`, `compete_timecourse.py`).
 - **A.** Yes.
   1. One deleterious allele: predicted 0.197 / 0.380 / 0.551 / 0.711 against observed 0.194 / 0.385 / 0.549 / 0.700 at r 0.1 / 0.25 / 0.5 / 1, nothing fitted.
-  2. Clonal class-1 cohorts: the genotype-level spine formula predicts 0.050 against 0.041 observed. The class-level formula is too high (0.14), as Theorem 4 says it must be.
-  3. In conflicting pairs, the share of the network with milder but more harmful mutations falls from 0.502 to 0.159 over 100 generations (predicted 0.504 to 0.159). Correlation over the 16 pairs at t = 100 is 0.99.
+  2. Clonal class-1 cohorts: the genotype-level spine formula predicts 0.048 (0.050 before normalising to population mean 1) against 0.041 observed. The class-level formula is too high (0.14), as Theorem 4 says it must be.
+  3. In conflicting pairs, the share of the network with milder but more harmful mutations falls from 0.502 to 0.159 over 100 generations (predicted 0.504 to 0.159 from the networks grown alone, Theorem 5). At t = 100 the spine formula correlates with the observed shares at r = 0.998 over the 16 pairs (0.990 over the 8 conflicting pairs).
 - **Published:** Price/Fisher decomposition (Frank 2012); Haldane–Muller load. **New as far as we know (checked only against the references in `theory/theory.md`):** the spine formula for a GRN model, and the time course of who wins.
 - **Caveat:**
   - The predicted short-run advantage of the milder clone (0.508) is not detected (0.503).

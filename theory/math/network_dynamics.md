@@ -383,6 +383,12 @@ fitness is pinned to that floor.
 | evolved $\mu$=.5 clonal | −0.0003 | .0001 | −0.59 | .02 / .58 / .39 | .0002 | 0 |
 | evolved $\mu$=.5 free | −0.0001 | .00004 | −0.11 | .03 / .12 / .84 | .0001 | 0 |
 
+*Revised (Dec 2026).* The table above uses 40 genotypes per set, too few for a stable synergy share. With 1000 genotypes
+per set (`paper2/figures/fig2.py`, table cached in `results/figcache/fig2/C_epistasis_100.tsv`), syn / ant / 0 among
+del×del is .025 / .926 / .049 (random $d=0$), .025 / .926 / .049 (evolved $\mu$=.05 clonal), .033 / .787 / .180
+(evolved $\mu$=.5 clonal) and .020 / .200 / .779 (evolved $\mu$=.5 free). Synergy is 2.0–3.4% in every set (upper 95%
+limit 5.1%): rare, not absent.
+
 k-mutation curve $\mathbb E[d_k]$ from optima (Kondrashov curvature; $\log w=-d/s$). It is
 concave for random and $\mu=0.05$ optima (mean second difference over $k\le10$: −0.004 and
 −0.008) and linear within noise for evolved $\mu\ge0.5$ optima ($\lvert\Delta^2\rvert<5\times10^{-4}$).
@@ -396,13 +402,14 @@ Theorem 7: $D(T\setminus\{i,j\})>0$), then $e_{xy}=0$.
 *Plain language.* Two harmful mutations together are almost never worse than expected. Harm
 in this model is either "lose one gene", and two such losses simply add up, or "the network
 shuts down", and you cannot shut down twice. Epistasis among deleterious mutations is
-therefore zero or antagonistic, never synergistic, at $p=1$. Mutations that are each
+therefore mostly zero or antagonistic at $p=1$; synergy is rare (2–3% of harmful pairs, from cases
+Prop. 9 does not cover). Mutations that are each
 harmless rarely become harmful together (≤0.4% of pairs, ≤0.02% in evolved networks).
 
 **Fitness-function epistasis.** With $p\ne1$, $\log w=-d^p/s$. Two independent single-gene
 losses at $d_0=0$ give $\varepsilon=-(2^p-2)/s$: synergistic iff $p>1$ (default $p=2$:
-$-2/s=-0.4$), antagonistic iff $p<1$ (legacy $p=0.5$). **In evonet, synergy comes only from
-the fitness function, not from the network** [R, given Prop. 9 and the data].
+$-2/s=-0.4$), antagonistic iff $p<1$ (legacy $p=0.5$). **In evonet, strong synergy comes from
+the fitness function; the network itself gives only rare synergy (2–3%)** [R, given Prop. 9 and the data].
 
 ### 3.6 Recombination [N, `netdyn_recomb.py`, exact over all $2^{10}$ masks / 9 breakpoints]
 
@@ -494,7 +501,7 @@ shrinks with $B$, as Theorem 7 predicts.
   not ($\nu=0.84$–0.89, with open off-target genes). The estimated waiting time,
   $[N\cdot\mu p_c/(2n)\cdot2\sigma_\text{rob}]^{-1}\approx4000$ generations, is comparable to
   the run length. At $\mu=0.5$ it is ≈40 generations, and all replicates are robust.
-* *Recombination.* There is no synergistic epistasis (§3.5), so the Kondrashov deterministic
+* *Recombination.* Synergy is rare (§3.5, 2–3% of harmful pairs), so the Kondrashov deterministic
   mutational advantage of sex is absent at $p=1$. The direct recombination load is positive
   (1.7–4.9% for clonally evolved genotypes). Recombination still raises robustness: an
   individual whose recombinants fail at rate $\rho$ loses about $0.7\,r\rho$ per generation
@@ -581,7 +588,7 @@ Result 2d.
   $\mu p_c/2$ is not buffered. A direct-model comparison must match $\mu p_c/2+\mu\beta_b$.
 * *Result 1d's premise* ("in GRNs most double mutants of a working network fail →
   synergistic epistasis is the usual case"): **contradicted** at $p=1$. Deleterious×deleterious
-  epistasis is ≥94% antagonistic or additive; random double mutants of evolved optima are
+  epistasis is 97–98% antagonistic or additive; random double mutants of evolved optima are
   deleterious at about twice the single rate; neutral×neutral → deleterious ≤0.4%. Synergy
   enters only through $p>1$ (P-E1). The recombination effect seen in grid §2.4 is real, but
   comes from direct selection on sign structure (recombination load), not from Kondrashov

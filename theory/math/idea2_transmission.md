@@ -33,7 +33,7 @@ with the dropped terms and their order. Every numerical claim names the script t
    * The one-generation advantage of the mild clone is predicted to be tiny in the existing
      competitions: a share of 0.508 at t = 5, against 0.503 observed. It cannot be resolved
      with 20 replicates per pair. The long-run reversal is large and confirmed. The spine
-     formula predicts all 16 pairs at t = 100 with r = 0.99, no fitted parameter.
+     formula predicts all 16 pairs at t = 100 with r = 0.998 (0.990 over the 8 conflicting pairs), no fitted parameter.
    * The recombination-rate law (point 4) was tested on new runs for r = 0.1–1.
 3. **The known discrepancies are explained.**
    * **Class-1 individuals in clonal runs: 0.14 predicted, 0.04 observed.** The class-only

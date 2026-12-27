@@ -49,7 +49,8 @@ than random sequences of matched expression, and graded loss within one element 
 - 95.7% of mutations of random optimal genotypes are neutral; 99.2-99.4% for evolved optima.
 - P(fitness changes) scales roughly as 1/(b-1) with binding-site length (n = 10 only).
 - Bimodal distribution of effects: loss of one gene or collapse of the network.
-- Harmful pairs at p = 1: >= 94% antagonistic or additive; synergy needs p > 1 (Proposition 9, prediction P-E1).
+- Harmful pairs at p = 1: 97-98% antagonistic or additive; synergy rare (2.0-3.4%, 1000 genotypes per set); strong
+  synergy needs p > 1 (Proposition 9, prediction P-E1).
 - Neutral doubles rarely harmful (0.08-0.84% at b 6 and 10; 1.4% at b 4).
 - Equilibrium mean fitness predicted 0.9843, observed 0.9841, no free parameter.
 - **Fig. 2** (A) P(fitness changes) against b. (B) distribution of fitness effects. (C) epistasis of harmful pairs.
@@ -57,7 +58,8 @@ than random sequences of matched expression, and graded loss within one element 
 ### 2.3 Equal fitness is not equal: selection on neighbourhoods at equilibrium (H3, H4, H5)
 - Weak mutation: no preference (Theorem 1; Sella & Hirsh 2005); first correction Delta nu ~ 0.01 NU.
 - With mutants present: population minus neutral-walk null, Delta nu = 0.011-0.038; parameter-free prediction at
-  N 500 (neutrality 0.990 vs 0.992; mean fitness 0.99822 vs 0.99840). Fails at N 50 (drift load).
+  N 500 (neutrality 0.990 vs 0.992; mean fitness 0.99822 vs 0.99840). At N 50 the observed load exceeds the prediction at every NU (about 2x at NU 10, up to
+  about 10x at NU <= 1): drift load, not in the theory.
 - Recombination adds 0.002-0.011 at NU >= 10.
 - Count beats mildness (Theorem 4); two-place model; variance cost at finite N.
 - **Fig. 3** (A) Delta nu against NU, clonal and crossover, N 50 and 500, with prediction. (B) two-place model: share of
@@ -73,7 +75,7 @@ than random sequences of matched expression, and graded loss within one element 
 ### 2.5 Fitness transmission predicts who wins (H7, H8)
 - Spine formula: one deleterious allele, predicted 0.197/0.380/0.551/0.711 vs observed 0.194/0.385/0.549/0.700.
 - Competitions between equally fit networks: share of the clone with milder but more harmful mutations falls 0.502 ->
-  0.159 over 100 generations (predicted 0.504 -> 0.159; r = 0.99 over 16 pairs).
+  0.159 over 100 generations (predicted 0.504 -> 0.159; spine formula at t = 100: r = 0.998 over 16 pairs, 0.990 over the 8 conflicting).
 - Fragility is inherited; recombination limits it (quantitative test inconclusive -> supplement, or **[TODO]** rerun).
 - **Fig. 5** (A) predicted vs observed long-term contribution. (B) competition time courses with predictions.
 
@@ -118,8 +120,22 @@ One paragraph per dataset, each ending with what it does and does not test.
   Vaishnav regression and dispersion; v2 vs v1 speed and the control-bit rate.
 
 ## Before submission [TODO]
-- Make the figures (none drawn yet).
+- Write the figure captions (notes below); decide on Fig. 4C and Fig. 5B (optional panels).
 - Resolve the Delta nu disagreement at N 50, NU 1.
 - Decide whether to include optional analyses: tU clock, P7 (shift), P-E1 (p = 2), Papkou sign epistasis.
 - Independent review of the full draft.
 - Target journal **[TODO]** (e.g. Genetics, PLoS Comput Biol, Evolution, J R Soc Interface).
+
+## Figures (drawn 2026-12-27; `paper2/figures/`, SVG + PDF, one script per figure)
+
+Rebuild: `python -I paper2/figures/figN.py` with the mptp env (matplotlib). fig2 must run before fig6 (fig6 reads
+the model epistasis table fig2 computes). Cached tables: `results/figcache/`, `results/theory_idea2/` (not tracked).
+
+| Figure | Panels | Caption notes |
+|---|---|---|
+| Fig. 1 | A model schematic; B generations to mean fitness 0.95 vs to >1/2 optimal, with/without network; C mean fitness at balance vs e^-mu | same fitness function exp(-sqrt(d)/5) in both arms; N 500, 100 runs (C network: 10 runs; no-network points are capped runs only, N 500 and 2000) |
+| Fig. 2 | A P(fitness changes) vs b with 0.28/(b-1); B fitness-effect distribution at optima; C antagonistic/additive/synergistic shares of harmful pairs | A: 10 x 400 random genotypes per b, rerun; 0.28/(b-1) heuristic, not fitted. C: exact, 1000 genotypes per set |
+| Fig. 3 | A neutrality vs NU with null and prediction; B observed vs predicted load; C two-place model | B: open symbols (N 50) above the 1:1 line = drift load. C: mild vs severe neighbours at equal count |
+| Fig. 4 | A, B population - null in P(better) and in two-step routes by (N, mu); C time course after a shift | filled = BH q < 0.05 over 18 conditions (A, B) or 180 condition x phase intervals (C) |
+| Fig. 5 | A one harmful allele, predicted vs observed; B class vs genotype level; C conflicting-pair time courses; D all 16 pairs at t = 100 | C, D predictor: networks grown alone (Theorem 5); spine formula r = 0.998 (16 pairs) |
+| Fig. 6 | A GFP nu per background; B harmful-pair epistasis across datasets and model; C Vaishnav non-robust fraction by class | B: significance calls differ by dataset, compare direction only; orange = synergistic in B but designed-fragile in C. C: dots reweighted to a pooled expression reference, contrasts matched to their first class, so robust - fragile reads -0.120 from dots vs -0.124 in text |
