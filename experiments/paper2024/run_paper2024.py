@@ -199,6 +199,16 @@ def jobs(reps):
             if r < 30:
                 add('fig6', 'Vgrn_pc', cond, r, v2_cmd(500, mu, 100000, ['-p', 0.5, '-p_ctrl', PC_LEG,
                     '-init_file', 'init.txt'], s, tf=0.95), start=start_paper(500), kind='V')
+            # review, Dec 2026: is the lower load the network or the larger genome? (a) the direct model at the
+            # same mutation rate per site: 10 of the GRN's 2*10*30 = 600 sites, i.e. mu/60 (equivalent to a
+            # 600-site genome with 590 neutral filler sites); (b) the share of harmful mutations of the evolved
+            # GRN against a neutral-walk null of the same genotype (random genotype on its optimum plateau).
+            add('fig6', 'Vdirect_site', cond, r, v2_cmd(500, mu / 60, 100000, ['-p', 0.5, '-model', 'direct',
+                '-init_pheno', '0' * N_GENES, '-extra_gens', 3000], s, freq=1, tf=0.95), kind='V')
+            if r < 10:
+                add('fig6', 'Vgrn_neigh', cond, r, v2_cmd(500, mu, 100000, ['-p', 0.5, '-init_file', 'init.txt',
+                    '-extra_gens', 3000, '-neigh', 50, '-null_walk', 20000], s, freq=250, tf=0.95),
+                    start=start_paper(500), kind='V')
             if r < 20:
                 add('fig6', 'Vdirect_p0.5_N2000', cond, r, v2_cmd(2000, mu, 100000, ['-p', 0.5, '-model', 'direct',
                     '-init_pheno', '0' * N_GENES], s, freq=10, tf=0.95), kind='V')
@@ -216,7 +226,8 @@ def read_v2_stats(d):
     lines = open(os.path.join(d, 'v.stats.tsv')).read().splitlines()
     h = lines[0].split('\t')
     cols = {k: [] for k in ('generation', 'mean_fitness', 'frac_optimal', 'mean_open_nonkey', 'n_genotypes',
-                            'rob_same_phenotype', 'rob_same_topology')}
+                            'rob_same_phenotype', 'rob_same_topology', 'neigh_neutral', 'neigh_worse',
+                            'null_neutral', 'null_worse')}
     for ln in lines[1:]:
         v = dict(zip(h, ln.split('\t')))
         for k in cols:

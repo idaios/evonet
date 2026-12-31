@@ -85,7 +85,9 @@ ARMNAME = {'L': 'archived code', 'Lscript': 'archived code, start file of the ar
            'Vgrn_load': 'v2 GRN, exp(-sqrt(d)/5), 3000 generations past 0.95', 'Vdirect_p0.5_N2000': 'v2 no GRN, exp(-sqrt(d)/5), N 2000', 'V': 'version 2', 'Lrow': 'archived code, row swapping',
            'Lsimple': 'archived fitnessSimple (no GRN, exp(-d^2/5))',
            'Vgrn_p0.5': 'v2 GRN, exp(-sqrt(d)/5)', 'Vgrn_p2': 'v2 GRN, exp(-d^2/5)',
-           'Vdirect_p0.5': 'v2 no GRN, exp(-sqrt(d)/5)', 'Vdirect_p2': 'v2 no GRN, exp(-d^2/5)'}
+           'Vdirect_p0.5': 'v2 no GRN, exp(-sqrt(d)/5)', 'Vdirect_p2': 'v2 no GRN, exp(-d^2/5)',
+           'Vdirect_site': 'v2 no GRN, exp(-sqrt(d)/5), same mutation rate per site (mu/60), 3000 generations past 0.95',
+           'Vgrn_neigh': 'v2 GRN, exp(-sqrt(d)/5), 3000 generations past 0.95, neighbourhood vs neutral-walk null'}
 
 
 def mq(xs, d=0):
@@ -273,7 +275,8 @@ def fig6(lines):
     lines.append('  published: no-GRN ~50 generations at 0.05 rising to the 100,000 cap at 0.10; GRN ~5,000 -> 3,000')
     lines.append('  equilibrium mean fitness without GRN ~ exp(-mu): 0.95 is reachable only for mu < 0.051 (load)')
     conds = ['mu0.05', 'mu0.06', 'mu0.07', 'mu0.08', 'mu0.09', 'mu0.1']
-    for arm in ('L', 'Lsimple', 'Vgrn_p0.5', 'Vdirect_p0.5', 'Vgrn_p2', 'Vdirect_p2', 'Vgrn_pc', 'Vdirect_p0.5_N2000', 'Vgrn_load'):
+    for arm in ('L', 'Lsimple', 'Vgrn_p0.5', 'Vdirect_p0.5', 'Vgrn_p2', 'Vdirect_p2', 'Vgrn_pc', 'Vdirect_p0.5_N2000', 'Vgrn_load',
+                'Vdirect_site', 'Vgrn_neigh'):
         R = load('fig6', arm)
         if not R:
             continue
@@ -296,10 +299,16 @@ def fig6(lines):
                     sd = [st.stdev([f for g, f in zip(d['gen'], d['mean_fitness']) if g > 50000]) for d in cap]
                     extra += '   capped runs: mean fitness %.4f, sd between generations %.4f (exp(-mu) = %.4f)' % (
                         st.mean(m), st.mean(sd), math.exp(-float(c[2:])))
-                if arm == 'Vgrn_load':
-                    m = [st.mean(f for g, f in zip(d['gen'], d['mean_fitness']) if g > d['end_gen'] - 3000) for d in runs]
-                    extra += '   mean fitness over the 3000 generations past 0.95: %.4f (exp(-mu) = %.4f)' % (
-                        st.mean(m), math.exp(-float(c[2:])))
+                if arm in ('Vgrn_load', 'Vgrn_neigh', 'Vdirect_site'):
+                    ok = [d for d in runs if d['end_gen'] < CAP]
+                    m = [st.mean(f for g, f in zip(d['gen'], d['mean_fitness']) if g > d['end_gen'] - 3000) for d in ok]
+                    extra += '   mean fitness over the 3000 generations past 0.95 (%d runs): %.5f (se %.5f; exp(-mu) = %.4f)' % (
+                        len(m), st.mean(m), st.stdev(m) / math.sqrt(len(m)), math.exp(-float(c[2:])))
+                if arm == 'Vgrn_neigh':
+                    for col in ('neigh_worse', 'null_worse'):
+                        v = [st.mean(x for g, x in zip(d['gen'], d[col]) if g > d['end_gen'] - 3000 and x is not None)
+                             for d in ok]
+                        extra += '   %s %.4f (se %.4f)' % (col, st.mean(v), st.stdev(v) / math.sqrt(len(v)))
             lines.append('    %-7s capped %3d/%3d  median %7.0f [%7.0f, %7.0f]%s' % (
                 c, sum(x >= CAP for x in e), len(e), q(e, .5), q(e, .25), q(e, .75), extra))
 

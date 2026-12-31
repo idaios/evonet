@@ -76,7 +76,11 @@ $\mu = 0.05$ (2,493 against 128 generations). Without a network every mutation a
 mean fitness settles near $e^{-\mu}$ and 0.95 is reached only by a fluctuation above it. That is why the direct model's time
 explodes at high $\mu$, earlier at larger $N$ where fluctuations are smaller ($\mu = 0.08$ at $N = 500$, 0.07 at $N = 2000$). Past 0.95 the network model holds mean fitness at 0.9994–0.9996 for every $\mu$ from 0.05 to 0.10. With an endpoint that the load does not affect (more than half the population optimal), the
 direct model reaches the optimum first at every $\mu$ (84–112 against 1,518–2,493 generations). The figure shows
-that the network buffers mutations (lower load), not that it adapts faster.
+a lower load, not faster adaptation. *(review, Dec 2026)* Part of the lower load is genome size, since $\mu$ is per genome
+(600 sites against 10). At the same rate per site ($\mu/60$) the direct model's load is 0.0009–0.0017 against the
+network's 0.0004–0.0006. The share of harmful mutations is 1.67% (direct, per site), 1.14–1.22% (network genotype at random
+on its optimum plateau, neutral-walk null) and 0.52–0.63% (evolved network): about 1.4-fold from network structure and
+about 2-fold from selection (`experiments/paper2024/FINDINGS.md`).
 
 ## 2. Idea 1: where populations sit on a plateau of equal fitness
 

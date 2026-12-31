@@ -16,14 +16,20 @@ questions of this paper, we reran the main experiments of the 2024 paper with bo
 - **Recombination never slowed adaptation.** For all four recombination patterns tested in 2024, populations with
   recombination reached high fitness at least as fast as populations without it, in both codes. Three of the eight
   comparisons were significantly faster after Bonferroni correction.
-- **The network buffers mutations.** This is the clearest result of the reruns, and it strengthens the robustness message of
-  the 2024 paper. In Fig. 6 of that paper, populations with a gene-regulatory network kept high fitness under mutation rates
-  at which populations without one did not. When both arms use the same fitness function, the advantage of the network is a
-  much lower mutational load, rather than faster arrival at high fitness. Over 3,000 generations after reaching mean fitness
-  0.95, mean fitness with the network stays at 0.9994-0.9996 for mutation rates 0.05-0.10. Without the network every mutation
-  at the optimum is harmful, so mean fitness settles near e^(-mu), 0.951-0.905. Populations without a network often never
-  reach mean fitness 0.95 at high mutation rates (82 of 100 capped at mu = 0.10) because of this load, not because they adapt
-  more slowly: by a load-free criterion (more than half the population optimal) they get there first.
+- **Evolved networks carry a lower mutational load.** This supports the robustness message of the 2024 paper. In Fig. 6 of
+  that paper, populations with a gene-regulatory network kept high fitness under mutation rates at which populations
+  without one did not. When both arms use the same fitness function, the difference is in load, not in speed. Without the
+  network every mutation at the optimum is harmful, so mean fitness settles near e^(-mu), 0.951-0.905 for mutation rates
+  0.05-0.10, and populations often never reach mean fitness 0.95 (98 of 100 capped at mu = 0.10); by a load-free criterion
+  (more than half the population optimal) they get there first. With the network, mean fitness over 3,000 generations after
+  reaching 0.95 stays at 0.9994-0.9996.
+  Part of this difference is only genome size: mu is per genome, and the network genome has 600 sites against 10. At the
+  same rate per site (mu/60, equivalent to adding 590 neutral sites), the load without a network is 0.0009-0.0017, and
+  the network's (0.0004-0.0006) is still 2.3-3.2 times lower. About two-fold of that comes from selection: evolved
+  networks have 0.5-0.6% harmful mutations, against 1.1-1.2% for genotypes drawn at random from the same optimum plateau
+  (neutral-walk null) and 1.7% for the matched genome without a network. At the same rate per site the population
+  without a network still reaches high fitness first (730-1,080 against 1,520-2,490 generations). So the network, and
+  selection on it, lower the load; they do not speed up adaptation.
 
 Some other results of the 2024 paper depend on the initial population and on settings that the paper did not record
 (Supplementary Table S_R).

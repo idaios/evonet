@@ -49,7 +49,15 @@ used it.
   a GRN reaches it first at every mu (84-112 generations at N 500, about 90 at N 2,000, against 1,470-2,540 with the GRN).
 - **The GRN's lower load, measured directly.** Over 3,000 generations past 0.95, mean fitness with the GRN is 0.9994-0.9996 at
   every mu from 0.05 to 0.10, against exp(-mu) = 0.951-0.905 without it.
-- So the figure shows that the GRN map buffers mutations (much lower load). It does not show faster adaptation.
+- **Genome size versus network (review, Dec 2026).** mu is per genome: the GRN genome has 600 sites, the direct one 10. Arm
+  `Vdirect_site` runs the direct model at mu/60, the same rate per site (equivalent to 590 neutral filler sites; 100 runs,
+  3,000 generations past 0.95). Its load is 0.00092-0.00174 (mean fitness 0.99908-0.99826), close to mu/60; the GRN's is
+  0.00035-0.00062, 2.3-3.2 times lower. Arm `Vgrn_neigh` (the `Vgrn_load` runs, same seeds and end generations, with
+  `-neigh 50 -null_walk 20000`) gives the share of harmful mutations: 0.52-0.63% for the evolved GRN, against 1.14-1.22% for
+  the neutral-walk null (a random genotype on the same optimum plateau; 20,000 and 60,000 steps agree) and 1/60 = 1.67% for
+  the matched direct genome. So about 1.4-fold of the advantage is network structure and about 2-fold is selection for
+  robust genotypes. At mu/60 the direct model still reaches 0.95 first (730-1,080 against 1,518-2,493 generations).
+- So the figure shows that the GRN map, and selection on it, lower the load. It does not show faster adaptation.
 - The archived GRN arm used the script start (as in `my_refresh.R`); the v2 arms used the paper start.
 
 ## Why the two codes differ in speed

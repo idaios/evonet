@@ -3,7 +3,10 @@
 A: schematic of the evonet genotype-phenotype map.
 B: generations to two endpoints, with and without a network (same fitness function exp(-sqrt(d)/5)):
    mean fitness 0.95 (the 2024 criterion) and more than half the population optimal (load-free).
-C: mean fitness at mutation-selection balance against exp(-mu), the load of a map without neutral mutations.
+C: mutational load (1 - mean fitness at mutation-selection balance), log scale: the network, the direct map at the
+   same rate per genome (every mutation harmful, load ~ 1 - exp(-mu)) and at the same rate per site (mu/60: 10 of the
+   network's 600 sites; equivalent to a 600-site genome with 590 neutral filler sites), and the load predicted for a
+   network genotype drawn at random from its optimum plateau (mu x the harmful share of the neutral-walk null).
 
 Data: results/paper2024/analysis_fig6.txt (written by experiments/paper2024/analyze_paper2024.py).
 Usage: python -I fig1.py [path/to/analysis_fig6.txt]
@@ -24,7 +27,8 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "results/paper202
 ROW = re.compile(r"mu([\d.]+)\s+capped\s+(\d+)/\s*(\d+)\s+median\s+(\d+)\s+\[\s*(\d+),\s*(\d+)\]"
                  r"(?:\s+>50% optimal: \d+/\d+ runs, median (\d+))?"
                  r"(?:.*?capped runs: mean fitness ([\d.]+))?"
-                 r"(?:.*?3000 generations past 0.95: ([\d.]+))?")
+                 r"(?:.*?3000 generations past 0.95(?: \(\d+ runs\))?: ([\d.]+))?"
+                 r"(?:.*?neigh_worse ([\d.]+).*?null_worse ([\d.]+))?")
 
 
 def parse(path):
@@ -34,11 +38,12 @@ def parse(path):
         s = line.strip()
         m = ROW.match(s)
         if m:
-            mu, ncap, n, med, lo, hi, opt, capfit, postfit = m.groups()
+            mu, ncap, n, med, lo, hi, opt, capfit, postfit, nw, uw = m.groups()
             out[cur].append(dict(mu=float(mu), ncap=int(ncap), n=int(n), med=int(med), lo=int(lo),
                                  hi=int(hi), opt=int(opt) if opt else None,
                                  capfit=float(capfit) if capfit else None,
-                                 postfit=float(postfit) if postfit else None))
+                                 postfit=float(postfit) if postfit else None,
+                                 neigh_worse=float(nw) if nw else None, null_worse=float(uw) if uw else None))
         elif line.startswith("  ") and not line.startswith("    ") and s:
             cur = s
             out[cur] = []
@@ -85,6 +90,10 @@ def main():
     nog = arms["v2 no GRN, exp(-sqrt(d)/5)"]
     post = arms["v2 GRN, exp(-sqrt(d)/5), 3000 generations past 0.95"]
     nog2k = arms["v2 no GRN, exp(-sqrt(d)/5), N 2000"]
+    site = arms["v2 no GRN, exp(-sqrt(d)/5), same mutation rate per site (mu/60), 3000 generations past 0.95"]
+    nb = arms["v2 GRN, exp(-sqrt(d)/5), 3000 generations past 0.95, neighbourhood vs neutral-walk null"]
+    # the per-site runs continue 3000 generations past 0.95: subtract them for the time to 0.95
+    site_t = [dict(r, med=r["med"] - 3000, lo=r["lo"] - 3000, hi=r["hi"] - 3000) for r in site]
 
     fig = plt.figure(figsize=(style.WIDTH_FULL, 62 * style.MM))
     gs = fig.add_gridspec(1, 3, width_ratios=[1.25, 1, 1], wspace=0.42)
@@ -95,7 +104,8 @@ def main():
     # B: time to endpoints
     ax = fig.add_subplot(gs[1])
     cap = 100000
-    for rows, col, name in ((grn, style.BLUE, "network"), (nog, style.ORANGE, "no network")):
+    for rows, col, name in ((grn, style.BLUE, "network"), (nog, style.ORANGE, "no network"),
+                            (site_t, style.AQUA, "no network, per site")):
         mu = [r["mu"] for r in rows]
         med = [min(r["med"], cap) for r in rows]
         ax.fill_between(mu, [r["lo"] for r in rows], [min(r["hi"], cap) for r in rows],
@@ -108,8 +118,9 @@ def main():
     ax.axhline(cap, color=style.GRAY_LIGHT, lw=0.6)
     ax.text(0.0505, cap * 1.12, "run cap", fontsize=5.5, color=style.INK2, va="bottom")
     ax.text(0.0985, 2400, "network", color=style.INK, fontsize=6, ha="right", va="bottom")
-    ax.text(0.0805, 330, "no network,\nmean w ≥ 0.95", color=style.INK, fontsize=6, ha="right")
+    ax.text(0.0700, 330, "no network,\nmean w ≥ 0.95", color=style.INK, fontsize=6, ha="right")
     ax.text(0.1, 68, "no network, >½ optimal", color=style.INK, fontsize=6, ha="right", va="top")
+    ax.text(0.0985, 560, "no network, μ/60", color=style.INK, fontsize=6, ha="right", va="top")
     ax.set_xlabel("mutation rate μ (per genome)")
     ax.set_ylabel("generations (median, IQR)")
     from matplotlib.lines import Line2D
@@ -118,24 +129,27 @@ def main():
               bbox_to_anchor=(0.0, 0.9), handlelength=2)
     style.panel_label(ax, "B")
 
-    # C: equilibrium mean fitness vs exp(-mu)
+    # C: load at mutation-selection balance, log scale
     ax = fig.add_subplot(gs[2])
     xs = [0.05 + i * 0.001 for i in range(51)]
-    ax.plot(xs, [math.exp(-x) for x in xs], color=style.GRAY, lw=1.0, ls="--")
-    ax.annotate("$e^{-μ}$: every mutation harmful", xy=(0.06, math.exp(-0.06)), xytext=(0.0505, 0.906),
-                fontsize=5.8, color=style.INK2, arrowprops=dict(arrowstyle="-", color=style.GRAY, lw=0.6))
-    ax.plot([r["mu"] for r in post], [r["postfit"] for r in post], color=style.BLUE,
-            marker=style.MARKERS[style.BLUE], ms=3.5)
-    ax.text(0.075, 0.992, "network (N 500, 10 runs)", fontsize=6, ha="center", va="top")
+    ax.plot(xs, [1 - math.exp(-x) for x in xs], color=style.GRAY, lw=1.0, ls="--")
+    ax.text(0.0505, 0.125, "$1-e^{-μ}$: every mutation harmful", fontsize=5.8, color=style.INK2, va="bottom")
     for rows, mfc, lab, dx in ((nog, style.ORANGE, "N 500", -0.0012), (nog2k, "white", "N 2000", 0.0012)):
-        pts = [(r["mu"] + dx, r["capfit"]) for r in rows if r["capfit"] is not None]
+        pts = [(r["mu"] + dx, 1 - r["capfit"]) for r in rows if r["capfit"] is not None]
         ax.plot(*zip(*pts), ls="none", marker=style.MARKERS[style.ORANGE], ms=4, color=style.ORANGE,
                 mfc=mfc, label=f"no network, {lab}")
-    ax.legend(loc="upper left", bbox_to_anchor=(0.0, 0.8), handletextpad=0.3, borderaxespad=0.2)
-    ax.axhline(0.95, color=style.GRAY_LIGHT, lw=0.6)
-    ax.set_ylim(0.895, 1.004)
+    ax.plot([r["mu"] for r in site], [1 - r["postfit"] for r in site], color=style.AQUA,
+            marker=style.MARKERS[style.AQUA], ms=3.5, label="no network, μ/60 (per site)")
+    ax.plot([r["mu"] for r in post], [1 - r["postfit"] for r in post], color=style.BLUE,
+            marker=style.MARKERS[style.BLUE], ms=3.5, label="network, evolved")
+    # predicted load of a network genotype drawn at random from its optimum plateau: mu x harmful share
+    ax.plot([r["mu"] for r in nb], [r["mu"] * r["null_worse"] for r in nb], color=style.GRAY, lw=1.0, ls=":",
+            label="network, random on plateau\n(μ × harmful share, predicted)")
+    ax.set_yscale("log")
+    ax.set_ylim(1.5e-4, 0.3)
+    ax.legend(loc="center left", bbox_to_anchor=(0.0, 0.5), handletextpad=0.3, borderaxespad=0.2, fontsize=5.5)
     ax.set_xlabel("mutation rate μ (per genome)")
-    ax.set_ylabel("mean fitness at balance")
+    ax.set_ylabel("load, 1 − mean fitness at balance")
     style.panel_label(ax, "C")
     style.save(fig, "fig1")
 

@@ -22,8 +22,9 @@ When populations carry mutants, they concentrate on genotypes with fewer harmful
 without free parameters in large populations. The number of harmful neighbours matters at first order in the mutation
 rate, their mildness only at second order. In adapting populations, genotypes with more routes to higher fitness are
 depleted, because survivors are those that have not yet found an exit. A transmission ("spine") formula predicts long-term
-contributions and the outcome of competitions between equally fit clones. The network's main benefit is a much lower
-mutational load. Experimental data agree in part: equally functional GFP proteins differ in robustness, and harmful
+contributions and the outcome of competitions between equally fit clones. Evolved networks carry a 2-3 times lower
+mutational load than a map without a network at the same mutation rate per site, about two-fold of it from selection
+for robust genotypes. Experimental data agree in part: equally functional GFP proteins differ in robustness, and harmful
 deletions in different yeast genes combine additively on average; but native yeast promoter fragments are not more robust
 than random sequences of matched expression, and graded loss within one element produces synergy the Boolean model lacks.
 
@@ -40,10 +41,12 @@ than random sequences of matched expression, and graded loss within one element 
 ## 2. Results
 
 ### 2.1 EvoNET 2.0 and the 2024 results (H1)
-- Short paragraph: rewrite with tests; the four 2024 results that hold; Fig. 6 as lower load.
+- Short paragraph: rewrite with tests; the four 2024 results that hold; Fig. 6 as lower load, with the per-site control
+  (the direct map at mu/60) separating genome size from network structure and from selection.
 - Text: `paper2/revisiting_2024.md` (main text part). Start-dependent results go to Supplementary Table S_R.
-- **Fig. 1** (A) model schematic: cis/trans regions, attractor, fitness. (B) Fig. 6 revisited: mean fitness after the
-  optimum with and without the network, against e^(-mu).
+- **Fig. 1** (A) model schematic: cis/trans regions, attractor, fitness. (B) Fig. 6 revisited: generations to mean
+  fitness 0.95 and to >1/2 optimal. (C) load at balance: network, no network at the same rate per genome and per site,
+  and the load predicted for random genotypes on the network's optimum plateau.
 
 ### 2.2 The network map: neutrality, effects and epistasis (H2, H11 model part)
 - 95.7% of mutations of random optimal genotypes are neutral; 99.2-99.4% for evolved optima.
@@ -133,7 +136,7 @@ the model epistasis table fig2 computes). Cached tables: `results/figcache/`, `r
 
 | Figure | Panels | Caption notes |
 |---|---|---|
-| Fig. 1 | A model schematic; B generations to mean fitness 0.95 vs to >1/2 optimal, with/without network; C mean fitness at balance vs e^-mu | same fitness function exp(-sqrt(d)/5) in both arms; N 500, 100 runs (C network: 10 runs; no-network points are capped runs only, N 500 and 2000) |
+| Fig. 1 | A model schematic; B generations to mean fitness 0.95 vs to >1/2 optimal: network, no network, no network at mu/60; C load (1 - mean fitness at balance, log) | same fitness function exp(-sqrt(d)/5) in all arms; N 500, 100 runs (C network: 10 runs; no-network per-genome points are capped runs only, N 500 and 2000; dotted line = mu x harmful share of the neutral-walk null, predicted). mu/60 = same rate per site (10 of 600 sites). B: network solid and dashed curves coincide |
 | Fig. 2 | A P(fitness changes) vs b with 0.28/(b-1); B fitness-effect distribution at optima; C antagonistic/additive/synergistic shares of harmful pairs | A: 10 x 400 random genotypes per b, rerun; 0.28/(b-1) heuristic, not fitted. C: exact, 1000 genotypes per set |
 | Fig. 3 | A neutrality vs NU with null and prediction; B observed vs predicted load; C two-place model | B: open symbols (N 50) above the 1:1 line = drift load. C: mild vs severe neighbours at equal count |
 | Fig. 4 | A, B population - null in P(better) and in two-step routes by (N, mu); C time course after a shift | filled = BH q < 0.05 over 18 conditions (A, B) or 180 condition x phase intervals (C) |
